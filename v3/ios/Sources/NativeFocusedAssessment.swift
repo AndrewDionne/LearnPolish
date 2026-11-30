@@ -35,7 +35,7 @@ enum NativeFocusedAssessmentKind: String, CaseIterable, Identifiable {
         case .vocabulary: return .vocabularyRecall
         case .reading: return .readingRecall
         case .listening: return .listeningRecall
-        case .pronunciation: return nil
+        case .pronunciation: return .pronunciationRecall
         }
     }
 }
@@ -85,7 +85,7 @@ struct NativeFocusedAssessmentSummary: Equatable {
                 if let event = item.latestEvent,
                    result.latestEvent.map({ NativePracticeJournal.eventOrder($0, event) }) ?? true {
                     result.latestEvent = event
-                    result.latestCorrect = event.outcome == .understood
+                    result.latestCorrect = event.outcome == .recorded ? nil : event.outcome == .understood
                 }
             }
         }
@@ -97,14 +97,15 @@ struct NativeFocusedAssessmentSummary: Equatable {
         guard let evidence = kind.evidence else { return [:] }
         var result: [String: Self] = [:]
         for event in events where event.evidence == evidence && event.mode == kind.mode {
-            guard event.outcome == .understood || event.outcome == .needsPractice else { continue }
+            guard kind == .pronunciation ? event.outcome == .recorded :
+                (event.outcome == .understood || event.outcome == .needsPractice) else { continue }
             var item = result[event.itemID] ?? Self()
             item.answered += 1
             if event.outcome == .understood { item.correct += 1 }
             item.lastAttempt = max(item.lastAttempt ?? event.at, event.at)
             if item.latestEvent.map({ NativePracticeJournal.eventOrder($0, event) }) ?? true {
                 item.latestEvent = event
-                item.latestCorrect = event.outcome == .understood
+                item.latestCorrect = event.outcome == .recorded ? nil : event.outcome == .understood
             }
             result[event.itemID] = item
         }
@@ -158,14 +159,12 @@ enum NativeFocusedAssessmentQueue {
         let candidates = eligible.enumerated().filter {
             kind != .listening || $0.element.audio != nil
         }.sorted { a, b in
-            let ar = records[kind.mode.rawValue + ":" + a.element.id]
-            let br = records[kind.mode.rawValue + ":" + b.element.id]
             let ah = history[a.element.id], bh = history[b.element.id]
             let am = ah?.latestCorrect == false
             let bm = bh?.latestCorrect == false
             if am != bm { return am }
-            let at = (kind == .pronunciation ? ar?.lastAttempt : ah?.lastAttempt) ?? .distantPast
-            let bt = (kind == .pronunciation ? br?.lastAttempt : bh?.lastAttempt) ?? .distantPast
+            let at = ah?.lastAttempt ?? .distantPast
+            let bt = bh?.lastAttempt ?? .distantPast
             return at == bt ? a.offset < b.offset : at < bt
         }
         var cards = [NativeFocusedAssessmentCard]()
