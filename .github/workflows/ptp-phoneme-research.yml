@@ -52,7 +52,9 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check --index-url https://download.pytorch.org/whl/cpu 'torch==2.6.0'
           python -m pip install --disable-pip-version-check 'transformers==4.51.3' 'numpy<2' phonemizer
-          command -v ffmpeg
+          python -m pip install --disable-pip-version-check 'imageio-ffmpeg==0.6.0'
+          python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())'
+          python -c 'import torch, transformers; print(torch.__version__, transformers.__version__)'
       - name: Download pinned public checkpoint (no account, no inference API)
         shell: bash
         run: |
