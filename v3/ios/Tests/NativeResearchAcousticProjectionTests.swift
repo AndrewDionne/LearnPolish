@@ -23,11 +23,11 @@ final class NativeResearchAcousticProjectionTests: XCTestCase {
                               error_focus_rate_all_errors: 1, brier_on_covered: 0))
     }
 
-    private func target(alternatives: Bool = true) throws -> NativeBoundAcousticTarget {
-        let item = LessonItem(id: "fixture:1", polish: "ab c", english: "fixture",
+    private func target(alternatives: Bool = true, sourceID: String = "fixture:1", first: String = "a") throws -> NativeBoundAcousticTarget {
+        let item = LessonItem(id: sourceID, polish: first + "b c", english: "fixture",
                    pronunciation: nil, audio: nil, soundGroupId: nil, soundFocus: nil,
                    referenceReview: nil, comprehension: nil,
-                   pronunciationSegments: .init(method: "fixture", segments: ["a","b"," ","c"]))
+                   pronunciationSegments: .init(method: "fixture", segments: [first,"b"," ","c"]))
         let vocab = try XCTUnwrap(NativeAcousticVocabulary(
             modelRevision: "fixture", tokenizerDigest: tokenizer,
             tokens: ["blank":0,"x":1,"y":2,"unknown":3,"z":4], blank: 0, excluded: [3]))
@@ -36,7 +36,7 @@ final class NativeResearchAcousticProjectionTests: XCTestCase {
                   stressed_segments: [])
         }
         let source = NativeAcousticTarget(source_id: item.id, polish: item.polish,
-            segments: ["a","b"," ","c"], review_status: "native_reviewed",
+            segments: [first,"b"," ","c"], review_status: "native_reviewed",
             review_receipt: "synthetic", variants: variants)
         return try XCTUnwrap(NativeBoundAcousticTarget.bind(source, to: item, vocabulary: vocab))
     }
@@ -89,5 +89,37 @@ final class NativeResearchAcousticProjectionTests: XCTestCase {
         XCTAssertNil(result.probabilityRange)
         XCTAssertNil(profile().probability(for: -21))
         XCTAssertNil(profile().probability(for: 21))
+    }
+    func testResearchFocusRequiresDistinctIntroducedWordsAndCurrentEvidence() throws {
+        let a = try target(alternatives: false)
+        let duplicate = try target(alternatives: false, sourceID: "fixture:duplicate")
+        let b = try target(alternatives: false, sourceID: "fixture:2", first: "d")
+        let c = try target(alternatives: false, sourceID: "fixture:3", first: "e")
+        let future = try target(alternatives: false, sourceID: "fixture:future", first: "f")
+        let targets = [a, duplicate, b, c, future]
+        let pa = try project(a, profiles: [profile()])
+        let pd = try project(duplicate, profiles: [profile()])
+        let pb = try project(b, profiles: [profile()])
+        let unresolved = try project(b, profiles: [])
+        typealias Attempt = NativeResearchFocusPlanner.Attempt
+        let first = Attempt(id: UUID(), order: 1, projection: pa)
+        let sameWord = Attempt(id: UUID(), order: 2, projection: pd)
+        let second = Attempt(id: UUID(), order: 3, projection: pb)
+        let later = Attempt(id: UUID(), order: 4, projection: unresolved)
+        func plan(_ attempts: [Attempt], digest: String? = nil) -> [NativeResearchFocusPlanner.Recommendation] {
+            NativeResearchFocusPlanner.recommend(attempts: attempts, targets: targets,
+                introducedRecordedSourceIDs: Set([a.sourceID, duplicate.sourceID, b.sourceID, c.sourceID]),
+                modelRevision: "fixture", tokenizerDigest: tokenizer,
+                frontendID: frontend, targetDigest: digest ?? targetDigest)
+        }
+        XCTAssertTrue(plan([first, sameWord]).isEmpty)
+        XCTAssertTrue(plan([first, first, second]).isEmpty)
+        let result = plan([first, second])
+        XCTAssertEqual(result.count, 1)
+        XCTAssertEqual(result.first?.token, "x")
+        XCTAssertEqual(result.first?.supportingSourceIDs, [a.sourceID, b.sourceID])
+        XCTAssertEqual(result.first?.practiceSourceIDs, [a.sourceID, b.sourceID, c.sourceID])
+        XCTAssertTrue(plan([first, second, later]).isEmpty)
+        XCTAssertTrue(plan([first, second], digest: String(repeating: "c", count: 64)).isEmpty)
     }
 }
