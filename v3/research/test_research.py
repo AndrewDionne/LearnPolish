@@ -103,6 +103,7 @@ class ResearchTests(unittest.TestCase):
 
     def test_reject_leakage_and_invalid_evidence(self):
         for field, value in [("speaker_id", "synthetic-a"), ("lexical_target", "TAK"),
+                             ("lexical_target", "tak proszę"),
                              ("provenance", "unapproved")]:
             bad = records()
             bad[1][field] = value
