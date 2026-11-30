@@ -1,0 +1,100 @@
+import XCTest
+@testable import PathToPolish
+
+@MainActor final class NativeFocusedAssessmentTests: XCTestCase {
+    private func vocabulary() throws -> Lesson {
+        try XCTUnwrap(CatalogLoader.load().first { $0.id == "numbers_1-20" })
+    }
+
+    private func introduced(_ items: [LessonItem]) -> [String: PracticeRecord] {
+        Dictionary(uniqueKeysWithValues: items.map {
+            ("speak:" + $0.id, PracticeRecord(attempts: 1))
+        })
+    }
+
+    private func queue(_ kind: NativeFocusedAssessmentKind, lesson: Lesson,
+                       known: [LessonItem], limit: Int = 8) -> [NativeFocusedAssessmentCard] {
+        NativeFocusedAssessmentQueue.snapshot(kind: kind, lessons: [lesson],
+                                              records: introduced(known), limit: limit)
+    }
+
+    func testNoUnintroducedItemsOrDistractorsAndNoInventedAnswers() throws {
+        let lesson = try vocabulary()
+        let known = Array(lesson.items.prefix(5))
+        for kind in NativeFocusedAssessmentKind.allCases {
+            XCTAssertTrue(queue(kind, lesson: lesson, known: []).isEmpty)
+            let cards = queue(kind, lesson: lesson, known: known)
+            XCTAssertFalse(cards.isEmpty)
+            XCTAssertTrue(cards.allSatisfy { card in known.contains { $0.id == card.id } })
+            for card in cards {
+                if kind == .pronunciation {
+                    XCTAssertTrue(card.options.isEmpty)
+                    XCTAssertNil(card.correctOption)
+                    XCTAssertNotNil(card.item.audio)
+                } else {
+                    XCTAssertEqual(card.options.count, 3)
+                    XCTAssertEqual(Set(card.options).count, 3)
+                    XCTAssertEqual(card.options.filter { $0 == card.correctOption }.count, 1)
+                    for option in card.options {
+                        XCTAssertTrue(known.contains {
+                            kind == .vocabulary ? $0.polish == option : $0.english == option
+                        })
+                    }
+                }
+                if kind == .listening {
+                    XCTAssertNil(card.prompt)
+                    XCTAssertNotNil(card.item.audio)
+                } else if kind == .vocabulary {
+                    XCTAssertEqual(card.prompt, card.item.english)
+                } else {
+                    XCTAssertEqual(card.prompt, card.item.polish)
+                }
+            }
+        }
+    }
+
+    func testQueueBoundedAndInsufficientChoicePoolAbstains() throws {
+        let lesson = try vocabulary()
+        let two = Array(lesson.items.prefix(2))
+        for kind in [NativeFocusedAssessmentKind.vocabulary, .reading, .listening] {
+            XCTAssertTrue(queue(kind, lesson: lesson, known: two).isEmpty)
+        }
+        XCTAssertFalse(queue(.pronunciation, lesson: lesson, known: two).isEmpty)
+        let known = lesson.items
+        let first = queue(.reading, lesson: lesson, known: known, limit: 200)
+        let second = queue(.reading, lesson: lesson, known: known, limit: 200)
+        XCTAssertEqual(first.count, NativeFocusedAssessmentQueue.batchLimit)
+        XCTAssertEqual(first.map(\.id), second.map(\.id))
+        XCTAssertEqual(first.map(\.options), second.map(\.options))
+        XCTAssertTrue(queue(.reading, lesson: lesson, known: known, limit: 0).isEmpty)
+    }
+
+    func testFocusedRecallJournalEvidencePersistsAndReprojects() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let path = folder.appendingPathComponent("learner.json")
+        let learner = LocalLearningStore(storageURL: path)
+        let lesson = try XCTUnwrap(learner.lessons.first { $0.id == "numbers_1-20" })
+        let item = try XCTUnwrap(lesson.items.first { $0.audio != nil && $0.referenceReview != "practice_only" })
+        XCTAssertTrue(learner.recordAttempt(item: item, mode: .speak, understood: nil))
+        XCTAssertTrue(learner.recordAttempt(item: item, mode: .learn, understood: true, evidence: .vocabularyRecall))
+        XCTAssertTrue(learner.recordAttempt(item: item, mode: .learn, understood: false, evidence: .readingRecall))
+        XCTAssertTrue(learner.recordAttempt(item: item, mode: .listen, understood: true, evidence: .listeningRecall))
+        XCTAssertFalse(learner.recordAttempt(item: item, mode: .speak, understood: true, evidence: .listeningRecall))
+        XCTAssertFalse(learner.recordAttempt(item: item, mode: .listen, understood: nil, evidence: .listeningRecall))
+        XCTAssertFalse(learner.recordAttempt(item: item, mode: .learn, understood: true, evidence: .listeningRecall))
+        let reopened = LocalLearningStore(storageURL: path)
+        XCTAssertNil(reopened.catalogError)
+        XCTAssertEqual(reopened.record(for: item, mode: .learn).objectiveAttempts, 2)
+        XCTAssertEqual(reopened.record(for: item, mode: .learn).objectiveCorrect, 1)
+        XCTAssertEqual(reopened.record(for: item, mode: .listen).objectiveAttempts, 1)
+        XCTAssertEqual(reopened.record(for: item, mode: .listen).objectiveCorrect, 1)
+        XCTAssertNil(reopened.record(for: item, mode: .speak).objectiveAttempts)
+        let journal = try XCTUnwrap(reopened.profile.practiceJournal)
+        XCTAssertEqual(journal.events.compactMap(\.evidence), [.vocabularyRecall, .readingRecall, .listeningRecall])
+        let projected = try journal.projectedRecords(lessons: reopened.lessons)
+        XCTAssertEqual(projected["listen:" + item.id]?.objectiveCorrect, 1)
+        XCTAssertEqual(projected["learn:" + item.id]?.objectiveAttempts, 2)
+        XCTAssertNoThrow(try reopened.makeLocalExport())
+    }
+}
