@@ -8,6 +8,7 @@ import OSLog
 /// model is shared between all Speak exercises in this app process.
 @MainActor final class NativeOnDevicePronunciation: ObservableObject {
     private let latencyLog = Logger(subsystem: "PathToPolish", category: "PronunciationLatency")
+    private let inference = NativeSerialSpeechInference()
     typealias PreparationPhase = NativeSharedModelPreparation<WhisperKit>.Phase
     @Published private(set) var preparationPhase: PreparationPhase = .idle
     private lazy var preparation: NativeSharedModelPreparation<WhisperKit> = {
@@ -42,8 +43,15 @@ import OSLog
         try Task.checkCancellation()
         let options = DecodingOptions(language: "pl", temperatureFallbackCount: 0,
                                       detectLanguage: false)
-        let result = try await engine.transcribe(audioPath: recording.path,
-                                                 decodeOptions: options)
+        let result = try await inference.run {
+            // The take may have been discarded while waiting for an earlier
+            // operation to actually finish. Do not decode a missing file.
+            guard FileManager.default.fileExists(atPath: recording.path) else {
+                throw NativeOnDeviceSpeechError.unavailable
+            }
+            return try await engine.transcribe(audioPath: recording.path,
+                                               decodeOptions: options)
+        }
         try Task.checkCancellation()
         let decoded = ProcessInfo.processInfo.systemUptime
         let feedback = NativePronunciationTextAlignment.assess(
