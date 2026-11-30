@@ -87,6 +87,14 @@ struct HomeScreen: View {
                 }
                 .buttonStyle(.bordered)
                 .accessibilityIdentifier("debug.audio.channel-check")
+                NavigationLink {
+                    NativePronunciationTimingScreen()
+                } label: {
+                    Label("Pronunciation timing · developer", systemImage: "timer")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("debug.pronunciation.timing")
                 #endif
 
                 if let message = learner.catalogError {
