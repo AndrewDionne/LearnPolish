@@ -11,7 +11,8 @@ struct NativeFocusedAssessmentMenu: View {
             }
             ForEach(NativeFocusedAssessmentKind.allCases) { kind in
                 let cards = NativeFocusedAssessmentQueue.snapshot(
-                    kind: kind, lessons: learner.lessons, records: learner.profile.records)
+                    kind: kind, lessons: learner.lessons, records: learner.profile.records,
+                    events: learner.profile.practiceJournal?.events ?? [])
                 if cards.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
                         Label(kind.title, systemImage: kind.symbol)
@@ -27,6 +28,11 @@ struct NativeFocusedAssessmentMenu: View {
                             Label(kind.title, systemImage: kind.symbol).font(.headline)
                             Text("\(cards.count) familiar items")
                                 .font(.caption).foregroundStyle(.secondary)
+                            if let history = NativeFocusedAssessmentSummary.results(kind: kind,
+                                events: learner.profile.practiceJournal?.events ?? []) {
+                                Text("Previous tests: \(history.correct)/\(history.answered) correct")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
                         }
                     }
                 }
