@@ -205,10 +205,12 @@ struct NativeFocusedAssessmentSession: View {
                 Label(audio.hasRecording ? "Record again" : "Record", systemImage: "mic")
             }
             .buttonStyle(.borderedProminent)
-            .disabled(audio.isStarting)
+            .disabled(audio.isStarting || audio.isPreparingRecording)
         }
         if audio.isStarting {
             ProgressView("Preparing microphone…")
+        } else if audio.isPreparingRecording {
+            ProgressView("Checking recording…")
         }
         if audio.hasRecording && !audio.isRecording {
             NativeSpeechPracticePanel(item: card.item, audio: audio, feedback: $feedback,
