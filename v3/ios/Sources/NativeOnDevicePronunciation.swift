@@ -11,6 +11,14 @@ import OSLog
     private let inference = NativeSerialSpeechInference()
     typealias PreparationPhase = NativeSharedModelPreparation<WhisperKit>.Phase
     @Published private(set) var preparationPhase: PreparationPhase = .idle
+    #if DEBUG
+    @Published private(set) var timing = NativePronunciationTimingWindow()
+    func recordTiming(warmAtStop: Bool, elapsed: TimeInterval,
+                      outcome: NativePronunciationTimingWindow.Outcome) {
+        timing.record(warmAtStop: warmAtStop, elapsed: elapsed, outcome: outcome)
+    }
+    func resetTiming() { timing = NativePronunciationTimingWindow() }
+    #endif
     private lazy var preparation: NativeSharedModelPreparation<WhisperKit> = {
         let loader = NativeSharedModelPreparation<WhisperKit> {
             // Never use an English-only model for original Polish speech.
