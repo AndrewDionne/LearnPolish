@@ -41,6 +41,8 @@ def main():
     p.add_argument("--cat-source", type=Path, required=True)
     p.add_argument("--manifest", type=Path, required=True)
     p.add_argument("--output", type=Path, required=True)
+    p.add_argument("--compression-study", action="store_true",
+                   help="Measure candidate FP16 and INT8 packages without activating them")
     args = p.parse_args()
     import coremltools as ct
     import numpy as np
@@ -142,6 +144,93 @@ def main():
                       "runtime":"macOS CPU only","probes":rows,
                       "tokenizer_identity_established":False,"learner_grade":None},
                      ensure_ascii=False,allow_nan=False), flush=True)
+    if args.compression_study:
+        # Keep the already-verified FP32 witness intact. Experimental variants
+        # are evaluated against exactly the same original PyTorch outputs.
+        from posterior_reference import speech_vectors, distance
+        import gc
+
+        def measure(candidate, variant):
+            candidate.user_defined_metadata.update({
+                "model_revision": REVISION, "cat_revision": CAT_REVISION,
+                "weights_sha256": WEIGHTS_SHA, "frontend": "raw_fbank_research_only",
+                "tokenizer_verified": "false", "learner_grade": "disabled",
+                "representation": variant
+            })
+            destination = args.output.with_name("Whistle-" + variant + ".mlpackage")
+            candidate.save(str(destination))
+            measurements = []
+            valid = True
+            for (name, features), ref in zip(probes, expected):
+                values = features.detach().cpu().numpy()
+                elapsed = []
+                for _ in range(2):
+                    started = time.perf_counter()
+                    output = candidate.predict({"features": values})["log_probabilities"]
+                    elapsed.append(round((time.perf_counter()-started)*1000, 2))
+                if output.shape != ref.shape or not np.isfinite(output).all():
+                    raise ValueError(f"{variant}: invalid output for {name}")
+                delta = np.abs(output-ref)
+                parity = bool(np.allclose(output, ref, atol=0.02, rtol=0.002))
+                valid = valid and parity
+                # Argmax stability and posterior distance are descriptive,
+                # not a phoneme or correctness score; all IDs remain unlabelled.
+                ref_classes = ref.argmax(axis=-1)
+                candidate_classes = output.argmax(axis=-1)
+                ref_speech = speech_vectors(ref[0].tolist())
+                candidate_speech = speech_vectors(output[0].tolist())
+                posterior_delta = distance(ref_speech, candidate_speech)
+                measurements.append({
+                    "input": name, "frames": int(features.shape[1]),
+                    "output_frames": int(output.shape[1]),
+                    "max_abs_delta": float(delta.max()),
+                    "mean_abs_delta": float(delta.mean()),
+                    "argmax_agreement": float((ref_classes==candidate_classes).mean()),
+                    "posterior_distance": posterior_delta,
+                    "strict_fp32_tolerance_pass": parity,
+                    "inference_ms": elapsed
+                })
+            print(json.dumps({
+                "status": "COREML_COMPRESSION_RESEARCH_ONLY",
+                "representation": variant,
+                "package_bytes": sum(f.stat().st_size for f in destination.rglob("*") if f.is_file()),
+                "strict_fp32_tolerance_pass": valid, "probes": measurements,
+                "runtime": "macOS CPU only", "learner_grade": None
+            }, ensure_ascii=False, allow_nan=False), flush=True)
+
+        # A failed compression candidate is recorded rather than concealing
+        # the independent FP32 witness. No relaxed accuracy gate or deployment.
+        for variant in ("fp16_compute", "int8_weights"):
+            candidate = None
+            try:
+                if variant == "fp16_compute":
+                    candidate = ct.convert(
+                        traced, convert_to="mlprogram",
+                        inputs=[ct.TensorType(name="features",
+                            shape=ct.Shape(shape=(1, ct.RangeDim(lower_bound=8,
+                                upper_bound=998, default=100), 80)), dtype=np.float32)],
+                        outputs=[ct.TensorType(name="log_probabilities", dtype=np.float32)],
+                        minimum_deployment_target=ct.target.iOS17,
+                        compute_precision=ct.precision.FLOAT16,
+                        compute_units=ct.ComputeUnit.CPU_ONLY
+                    )
+                else:
+                    config = ct.optimize.coreml.OptimizationConfig(
+                        global_config=ct.optimize.coreml.OpLinearQuantizerConfig(
+                            mode="linear_symmetric", dtype="int8",
+                            granularity="per_channel", weight_threshold=2048
+                        )
+                    )
+                    candidate = ct.optimize.coreml.linear_quantize_weights(package, config)
+                measure(candidate, variant)
+            except Exception as exc:
+                print(json.dumps({"status":"COREML_COMPRESSION_CANDIDATE_FAILED",
+                    "representation":variant,"error_type":type(exc).__name__,
+                    "reason":str(exc)[:500],"learner_grade":None}), flush=True)
+            finally:
+                del candidate
+                gc.collect()
+
 
 
 if __name__=="__main__":
