@@ -17,6 +17,24 @@ from whistle_inference import load_encoder, REVISION, CAT_REVISION, WEIGHTS_SHA
 from reference_smoke import select, PROMPTS, CONTRAST_PROMPTS
 
 
+def register_view_as_lowering():
+    # Core ML Tools 9 has no aten::view_as lowering. CAT uses it twice in
+    # relative-position attention. Preserve runtime target shape, not the
+    # dimensions of the example trace; do not change upstream source.
+    from coremltools.converters.mil import Builder as mb
+    from coremltools.converters.mil.frontend.torch.ops import _get_inputs
+    from coremltools.converters.mil.frontend.torch.torch_op_registry import (
+        _TORCH_OPS_REGISTRY, register_torch_op,
+    )
+
+    if "view_as" not in _TORCH_OPS_REGISTRY:
+        @register_torch_op
+        def view_as(context, node):
+            x, target = _get_inputs(context, node, expected=2)
+            result = mb.reshape(x=x, shape=mb.shape(x=target), name=node.name)
+            context.add(result, node.name)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--model-dir", type=Path, required=True)
@@ -30,6 +48,7 @@ def main():
     import torchaudio
     import imageio_ffmpeg
 
+    register_view_as_lowering()
     torch.set_num_threads(2)
     config = json.loads((args.model_dir/"config.json").read_text())
     encoder = load_encoder(args.cat_source, config, args.model_dir/"best-3.pt")
