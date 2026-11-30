@@ -8,8 +8,6 @@ on:
       - "v3/research/test_whistle_ctc_adapter.py"
       - "v3/research/whistle_ctc_adapter_v2.py"
       - "v3/research/test_whistle_ctc_adapter_v2.py"
-      - "v3/research/draft_phonetic_targets.py"
-      - "v3/research/test_draft_phonetic_targets.py"
       - ".github/workflows/ptp-cross-recording.yml"
       - "v3/research/reference_smoke.py"
       - "v3/research/ctc_alignment.py"
@@ -20,7 +18,6 @@ on:
       - "v3/research/whistle_inference.py"
       - "v3/research/whistle_tokenizer.py"
       - "v3/research/posterior_reference.py"
-      - "v3/research/phonetic_targets.py"
       - "docs/sets/**"
       - "docs/static/**/*.mp3"
       - "v2/content/**"
@@ -57,8 +54,6 @@ jobs:
             'v3/research/test_whistle_ctc_adapter.py' \
             'v3/research/whistle_ctc_adapter_v2.py' \
             'v3/research/test_whistle_ctc_adapter_v2.py' \
-            'v3/research/draft_phonetic_targets.py' \
-            'v3/research/test_draft_phonetic_targets.py' \
             '.github/workflows/ptp-cross-recording.yml' \
             'v3/research/reference_smoke.py' \
             'v3/research/ctc_alignment.py' \
@@ -69,7 +64,6 @@ jobs:
             'v3/research/whistle_inference.py' \
             'v3/research/whistle_tokenizer.py' \
             'v3/research/posterior_reference.py' \
-            'v3/research/phonetic_targets.py' \
             'docs/sets/**' \
             'docs/static/**/*.mp3' \
             'v2/content/**' \
@@ -102,7 +96,6 @@ jobs:
         run: |
           python -m unittest discover -s v3/research -p 'test_whistle_cross_recording.py' -v
           python -m unittest discover -s v3/research -p 'test_whistle_ctc_adapter*.py' -v
-          python -m unittest discover -s v3/research -p 'test_draft_phonetic_targets.py' -v
       - name: Compile original public reference inventory
         run: node v2/frontend/scripts/prepare-content.mjs
       - name: Download pinned public test shards only (CC BY 4.0)
@@ -151,12 +144,6 @@ jobs:
           set -euo pipefail
           curl --fail --location --retry 2 --max-time 120 "https://raw.githubusercontent.com/MontrealCorpusTools/mfa-models/9cbc4c96af41b8a0acbd98eb75888839af9f1e17/dictionary/polish/mfa/polish_mfa.dict" -o "$RUNNER_TEMP/polish.tsv"
           echo "dd733a494f686d4902eeea53ddc8660e0059c2962987e3095982911f13a44068  $RUNNER_TEMP/polish.tsv" | sha256sum -c -
-      - name: Generate exact-source draft phonetic ownership inventory
-        shell: bash
-        run: |
-          set -euo pipefail
-          python v3/research/draft_phonetic_targets.py --manifest v2/frontend/public/generated/lessons.json --dictionary "$RUNNER_TEMP/polish.tsv" --output "$RUNNER_TEMP/draft-targets.json" | tee "$RUNNER_TEMP/draft-mapping-receipt.json"
-          cat "$RUNNER_TEMP/draft-mapping-receipt.json" >> "$GITHUB_STEP_SUMMARY"
       - name: Fit independent CTC adapter and orderless control (research only)
         shell: bash
         env:
