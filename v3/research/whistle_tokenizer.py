@@ -23,7 +23,7 @@ class StateReader(pickle.Unpickler):
     def find_class(self, module, name):
         if (module, name) in (("collections", "OrderedDict"), ("typing", "OrderedDict")):
             return OrderedDict
-        if name == "LexiconTokenizer" and module in ("cat.shared.tokenizer", "__main__"):
+        if (module, name) == ("cat.shared.tokenizer", "LexiconTokenizer"):
             return LexiconState
         raise pickle.UnpicklingError(f"Unsupported tokenizer global {module}.{name}")
 
@@ -32,7 +32,7 @@ class StateReader(pickle.Unpickler):
 
 
 def recover(data):
-    if not 0 < len(data) <= 20_000_000:
+    if not 0 < len(data) <= 32_000_000:
         raise ValueError("Unexpected tokenizer size")
     stream = io.BytesIO(data)
     obj = StateReader(stream).load()
