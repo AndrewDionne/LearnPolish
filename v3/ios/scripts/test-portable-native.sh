@@ -12,11 +12,13 @@ sources=(
   AudioFiles LearningModels NativeCTCEvidence NativeKaldiFbank
   NativeAcousticTarget NativeResearchAcousticProjection NativeResearchFocusPlanner
   NativePosteriorReference NativeSharedModelPreparation NativeSerialSpeechInference
+  NativeSpeechFeedback NativePronunciationTextAlignment NativePronunciationPresentation
 )
 tests=(
   NativeCTCEvidenceTests NativeKaldiFbankTests NativeAcousticTargetTests
   NativeResearchAcousticProjectionTests NativePosteriorReferenceTests
   NativeSharedModelPreparationTests NativeSerialSpeechInferenceTests
+  NativeOnDevicePronunciationTests NativePronunciationPresentationTests
 )
 for f in "${sources[@]}"; do
   cp "$ROOT/v3/ios/Sources/$f.swift" "$WORK/Sources/PathToPolish/"
