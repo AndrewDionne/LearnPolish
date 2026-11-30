@@ -27,7 +27,7 @@ DATASET_REVISION="0bc9df68e92fd6bb54176bf7eb29e2b9e97cb218"
 WORDS=tuple(w for w in PROMPTS+CONTRAST_PROMPTS if " " not in w)
 CAPS={"reference":3,"query":6}
 MAX_CLIP_BYTES=256_000
-MAX_ARCHIVE_BYTES=300_000_000
+MAX_ARCHIVE_BYTES=1_200_000_000
 MAX_SPLIT_BYTES=50_000_000
 
 
@@ -75,6 +75,8 @@ def cohort(archives,lookup):
     Deterministic smallest hashed clip rank for distinct speakers per word/role.
     """
     pools=defaultdict(dict)
+    if sum(path.stat().st_size for path in archives)>MAX_ARCHIVE_BYTES:
+        raise ValueError("Audio archives exceed aggregate bounded size")
     for path in archives:
         if not 0<path.stat().st_size<=MAX_ARCHIVE_BYTES:
             raise ValueError("Audio archive exceeds bounded size")
