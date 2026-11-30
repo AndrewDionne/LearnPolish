@@ -42,6 +42,34 @@ final class NativeOnDevicePronunciationTests: XCTestCase {
                           NativePronunciationTextAlignment.comparable("żółć"))
     }
 
+    func testStandaloneCardinalDigitNormalizationPreservesOriginalPolish() {
+        let result = NativePronunciationTextAlignment.assess(
+            reference: "pi\u{0119}\u{0107}", recognized: "5.", sourceSegments: ["pi\u{0119}\u{0107}"])
+        guard case .onDeviceRecognition(let score, let parts) = result else {
+            return XCTFail("Expected equivalent written cardinal")
+        }
+        XCTAssertEqual(score, 100)
+        XCTAssertEqual(parts.map(\.polish).joined(), "pi\u{0119}\u{0107}")
+        for value in ["6", "5.0", "05", "5 z\u{0142}", "5 0", "+5"] {
+            let mismatch = NativePronunciationTextAlignment.assess(
+                reference: "pi\u{0119}\u{0107}", recognized: value, sourceSegments: nil)
+            guard case .onDeviceRecognition(let score, _) = mismatch else {
+                return XCTFail("Expected bounded recognition comparison")
+            }
+            XCTAssertLessThan(score, 100)
+        }
+    }
+
+    func testEmptyOrSourceDriftedSegmentsUseOriginalWordFallback() {
+        let result = NativePronunciationTextAlignment.assess(
+            reference: "Tak", recognized: "tak", sourceSegments: ["T", "", "ak"])
+        guard case .onDeviceRecognition(let score, let parts) = result else {
+            return XCTFail("Expected genuine transcript match")
+        }
+        XCTAssertEqual(score, 100)
+        XCTAssertEqual(parts.map(\.polish), ["Tak"])
+    }
+
     func testMissingAuthoredSegmentsShowOnlyOriginalWords() {
         let result = NativePronunciationTextAlignment.assess(
             reference: "Dzień dobry", recognized: "dzień dobry",
