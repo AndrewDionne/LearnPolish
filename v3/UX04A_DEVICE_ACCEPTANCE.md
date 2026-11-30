@@ -1,16 +1,19 @@
 # UX-04B device review: first-class native pronunciation, no login
 
-**This section supersedes prior UX-04A instructions to connect a verified adult family account for pronunciation.** The native Speak lesson now owns reference playback, record, replay and automatic local Polish recognition feedback directly.
+**This current section supersedes every historical instruction to connect a family account or remote provider for pronunciation.** The native Speak lesson now owns reference playback, record, replay and automatic local Polish recognition feedback directly.
 
-## Phone acceptance steps
+## Phone acceptance steps (current PTP-C candidate)
 
 - [ ] Open the five tabs; none leads to the prior Family URL/email/password form as a prerequisite for learning.
 - [ ] Choose an original source-backed Speak card, play the Polish MP3 and see the existing English meaning.
-- [ ] Record and stop. On first use the app may download the multilingual Polish model over Wi-Fi, automatically, with no account. Inspect errors and retry if model installation is unavailable.
+- [ ] Record and stop. On the first deliberate Record action, the app may begin downloading the multilingual Polish model over Wi-Fi, with no account. Inspect errors and retry if model installation is unavailable. No model download occurs just from opening Home.
 - [ ] With a recognized take, the **original word text** changes colour by source segment and one /100 **recognition-agreement estimate** appears directly beneath it. Missing recognition must not create a score.
 - [ ] Record a deliberately different utterance and confirm coloured segments and score respond to the changed *recognized transcript*.
 - [ ] After first model install, switch to Airplane Mode and complete another scored take. There should be no speech network request or sign-in.
-- [ ] Repeat across both guided and original core Speak; new takes and navigation must clear stale feedback.
+- [ ] Repeat across guided, original core, tourist and focused-test Speak; new takes and navigation must clear stale feedback. Try a manual stop close to the ten-second automatic stop; exactly one take should be accepted.
+- [ ] In Practice → Focused tests, complete vocabulary, reading and listening questions using previously introduced words. The result history is separate by skill. Confirm that a correct retest clears mistake priority, and pronunciation can save an ungraded attempt without retaining the audio.
+- [ ] In a DEBUG build, open Home → Pronunciation timing after normal Speak exercises. Reset before a deliberate test series; capture the completed cold and warm counts, scored counts, inconclusive/failed counts and scored p50/p95. Aim for at least 20 warm scored takes, and report cold results separately. The timing is Stop to first feedback publication, not rendered frame or calibrated sound accuracy.
+- [ ] Verify number recognition (e.g. pięć) still displays the original word, even if the recognizer writes a standalone digit. Ambiguous source alignment may be neutral rather than assigning a false sound correction.
 - [ ] Test speaker/headphones, two lesson resumes, Home activity and Progress totals, as well as playback latency. Record any existing right-channel issue separately.
 
 **Important:** It is a real, entirely on-device speech-to-text match system, not yet validated acoustic Polish phoneme/true syllable scoring. This remains an iPhone beta acceptance gate, not certified accuracy.
@@ -38,15 +41,10 @@ Use the existing isolated iPhone-build setup described in [IOS_DEVICE_SMOKE.md](
 
 ## Pronunciation acceptance — real take only
 
-- [ ] Open the Speak card for an **original source item with actual pronunciation segments** (for example, **Dzień dobry**, when available in the existing course). Hear the authentic Polish MP3 and see the original English meaning in the same exercise; no Learn/Listen/Speak mode selector is required.
-- [ ] With **no family connection**, record, stop and replay locally. The word must remain ordinary unscored text, with no invented percentage/colours. The optional *Enable pronunciation checking* path must not block learning.
-- [ ] For the **adult-only speech pilot**, voluntarily connect an existing verified family account to the configured HTTPS service. Nothing is uploaded merely by signing in. Record a fresh take, separately approve **Azure Speech** and **Groq Whisper**, then select *Check my pronunciation*. Do not use or paste activation credentials into a bug report.
-- [ ] On a real, source-matched successful response, confirm the **original Polish word** is segmented as coloured **text** (green/orange/red/neutral hints, thin separation); **one overall experimental /100 score** is directly below. No coloured rectangles, per-segment percentages, second full word, duplicate score or explanatory colour legend. Hint colours are Whisper transcript-alignment proxies, **not calibrated syllable acoustic grades**.
-- [ ] If either provider is unavailable, the response is inconclusive, the item/source mismatches or permission is refused, there must be **no numeric score or fabricated coloured feedback**. Record a new take: both permissions should reset off, and the old feedback should clear.
-- [ ] Test with wired/Bluetooth/phone speaker as available. The existing DEBUG-only Home audio-channel probe tests left/right/both output; include whether the previously observed right-earphone problem recurs. Test mic recording separately from speaker/channel output.
+Use the current phone acceptance steps above. No sign-in, remote pronunciation pilot, provider approvals or connected service is part of this device test. The original source word, English meaning, one recognition-match estimate and original colour segments remain the live interface. The experimental Polish Core ML encoder is not bundled or enabled as a grader.
 
 ## Report back for the next UI/UX iteration
 
-Record **device model / iOS**, **fresh or existing learner**, and for each of the five tabs **pass/fail + first visible defect**. For pronunciation record **connected vs offline**, whether two approvals were given, **score shown yes/no**, **segments coloured yes/no**, and **record/replay + left/right earphone behaviour**. Add screenshots only of public/lesson UI, not personal credentials, identifiers, recorded audio or speech-provider payloads.
+Record **device model / iOS**, **fresh or existing learner**, and for each of the five tabs **pass/fail + first visible defect**. For pronunciation record **connected vs offline**, whether the model was already ready at Stop, **score shown yes/no**, **segments coloured yes/no**, and **record/replay + left/right earphone behaviour**. Add screenshots only of public/lesson UI, not personal credentials, identifiers, recorded audio or speech-provider payloads.
 
-**Acceptance gate:** User physically verifies the five navigation roles, saved-position transitions and at least one real consented coloured-score result (or explicitly reports scoring service blocked). Keep PR #169 draft until recorded device findings are addressed. Do not merge to main, rework the curriculum, assert acoustic calibration, or change the production Neon/Render family service in this handoff.
+**Acceptance gate:** User physically verifies the five navigation roles, saved-position transitions and at least one actual local coloured recognition result (or explicitly reports model preparation/recognition blocked). Keep PR #169 draft until recorded device findings are addressed. Do not merge to main, rework the curriculum, assert acoustic calibration, or change the production Neon/Render family service in this handoff.
