@@ -53,6 +53,12 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual(result["items_detail"][2]["status"], "unmapped")
         self.assertEqual(audit(source(), dictionary("tak\tt a k"))["dictionary_covered"], 1)
 
+    def test_upstream_mfa_nonlexical_entries_are_excluded(self):
+        entries = dictionary("<unk>\tspn\n<sil>\tsil\n123\tj e d e n\nfoo-bar\tf u b a r\ntak\tt a k", upstream_mfa=True)
+        self.assertEqual(dict(entries), {"tak": {("t", "a", "k")}})
+        with self.assertRaises(ValueError):
+            dictionary("tak\t", upstream_mfa=True)
+
     def test_dictionary_invalid_and_source_drift(self):
         with self.assertRaises(ValueError):
             dictionary("tak\t0.9\tt a k")
