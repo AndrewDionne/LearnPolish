@@ -107,6 +107,45 @@ import XCTest
         XCTAssertEqual(store.nextLesson?.id, store.course.first?.id)
     }
 
+    func testFailedScenarioSaveLeavesJournalXPAndCursorUnchanged() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let blocking = folder.appendingPathComponent("not-a-directory")
+        try Data("unchanged".utf8).write(to: blocking)
+        let store = LocalLearningStore(storageURL: blocking.appendingPathComponent("learner.json"))
+        let unit = try XCTUnwrap(store.touristUnits.first)
+        let item = try XCTUnwrap(unit.steps[0].items.first)
+        XCTAssertFalse(store.recordTouristAttempt(unit: unit, stepIndex: 0, itemID: item.id, understood: true))
+        XCTAssertEqual(store.profile.records.count, 0)
+        XCTAssertNil(store.profile.practiceJournal)
+        XCTAssertEqual(store.expedition.totalXP, 0)
+        XCTAssertEqual(store.touristStepAttemptCount(unit: unit, index: 0), 0)
+        XCTAssertNil(store.touristProgress.unitID)
+        store.rememberTouristPosition(unit: unit, stepIndex: 0, itemID: item.id)
+        XCTAssertNil(store.touristProgress.unitID)
+        XCTAssertFalse(store.finishTouristStep(unit: unit, stepIndex: 0))
+        XCTAssertNotNil(store.saveError)
+        XCTAssertEqual(try Data(contentsOf: blocking), Data("unchanged".utf8))
+    }
+
+    func testScenarioCommitPersistsOriginalJournalAndStageInSameSnapshot() throws {
+        let (store, folder) = newStore()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let unit = try XCTUnwrap(store.touristUnits.first)
+        let item = try XCTUnwrap(unit.steps[1].items.first)
+        XCTAssertFalse(store.recordTouristAttempt(unit: unit, stepIndex: 1, itemID: item.id, understood: true))
+        XCTAssertTrue(store.recordTouristAttempt(unit: unit, stepIndex: 1, itemID: item.id, understood: nil))
+        let reopened = LocalLearningStore(storageURL: folder.appendingPathComponent("learner.json"))
+        XCTAssertEqual(reopened.touristStepAttemptCount(unit: unit, index: 1), 1)
+        XCTAssertEqual(reopened.touristProgress.itemID, item.id)
+        XCTAssertEqual(reopened.profile.practiceJournal?.events.count, 1)
+        XCTAssertEqual(reopened.profile.practiceJournal?.events.first?.outcome, .recorded)
+        let original = try XCTUnwrap(reopened.originalTouristItem(item.id, unit: unit, stepIndex: 1))
+        XCTAssertEqual(reopened.record(for: original, mode: .speak).attempts, 1)
+        XCTAssertEqual(reopened.record(for: original, mode: .speak).completed, 0)
+    }
+
     func testTouristIntroductionReusesSourceMeaningAndNeverChangesProgress() throws {
         let (store, folder) = newStore()
         defer { try? FileManager.default.removeItem(at: folder) }
