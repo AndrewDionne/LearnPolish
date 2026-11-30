@@ -31,7 +31,9 @@ class StateReader(pickle.Unpickler):
         raise pickle.UnpicklingError("Persistent objects are not supported")
 
 
-def recover(data):
+def recover(data, *, expected_classes=37):
+    if expected_classes not in (37, 75):
+        raise ValueError("Only explicitly supported published class inventories are accepted")
     if not 0 < len(data) <= 32_000_000:
         raise ValueError("Unexpected tokenizer size")
     stream = io.BytesIO(data)
@@ -51,8 +53,8 @@ def recover(data):
     unk = obj.get("unk", obj.get("_unk_token"))
     if not isinstance(units, dict) or not isinstance(mapping, dict):
         raise ValueError("Missing serialized token IDs")
-    if (len(units) != 37 or any(not isinstance(k, str) or type(v) is not int for k,v in units.items())
-            or set(units.values()) != set(range(37)) or units.get(bos) != 0 or unk not in units):
+    if (len(units) != expected_classes or any(not isinstance(k, str) or type(v) is not int for k,v in units.items())
+            or set(units.values()) != set(range(expected_classes)) or units.get(bos) != 0 or unk not in units or units.get(unk) == 0):
         diagnostic = {"unit_count": len(units), "bos": bos, "bos_id": units.get(bos),
                       "unknown": unk, "unknown_id": units.get(unk),
                       "id_range": [min(units.values()), max(units.values())]
@@ -62,7 +64,7 @@ def recover(data):
     checked = {}
     for word, ids in mapping.items():
         if (not isinstance(word, str) or not isinstance(ids, (list,tuple)) or not ids
-                or any(type(i) is not int or i not in range(37) for i in ids)):
+                or any(type(i) is not int or i not in range(expected_classes) for i in ids)):
             raise ValueError("Invalid lexical entry")
         checked[word] = list(ids)
     return {"units": dict(units), "word_to_ids": checked, "blank": 0, "unknown": units[unk]}
