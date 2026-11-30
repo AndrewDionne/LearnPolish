@@ -1,0 +1,129 @@
+"""Convert the pinned, unlabelled Polish encoder to a local Core ML candidate.
+
+Research only: never installs into the app, publishes weights, or emits learner
+scores. Exact-length batch-one inputs; no hidden padding/truncation. First
+prove traced graph shape parity, then compare converted numerical outputs on
+original reference features and independent deterministic shape probes.
+"""
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import time
+import wave
+
+from whistle_inference import load_encoder, REVISION, CAT_REVISION, WEIGHTS_SHA
+from reference_smoke import select, PROMPTS, CONTRAST_PROMPTS
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--model-dir", type=Path, required=True)
+    p.add_argument("--cat-source", type=Path, required=True)
+    p.add_argument("--manifest", type=Path, required=True)
+    p.add_argument("--output", type=Path, required=True)
+    args = p.parse_args()
+    import coremltools as ct
+    import numpy as np
+    import torch
+    import torchaudio
+    import imageio_ffmpeg
+
+    torch.set_num_threads(2)
+    config = json.loads((args.model_dir/"config.json").read_text())
+    encoder = load_encoder(args.cat_source, config, args.model_dir/"best-3.pt")
+
+    class BatchOne(torch.nn.Module):
+        def __init__(self, model):
+            super().__init__()
+            self.model = model
+
+        def forward(self, features):
+            # Derive length from the input graph. One utterance, no padding.
+            lengths = torch.ones_like(features[:, 0, 0], dtype=torch.long) * features.size(1)
+            logits, _ = self.model(features, lengths)
+            return torch.log_softmax(logits, dim=-1)
+
+    wrapper = BatchOne(encoder).eval()
+    probes = []
+    manifest = json.loads(args.manifest.read_text())
+    selected = select(manifest, args.manifest.parent, PROMPTS + CONTRAST_PROMPTS)
+    if set(selected) != set(PROMPTS + CONTRAST_PROMPTS):
+        raise ValueError("Incomplete original reference cohort")
+    with tempfile.TemporaryDirectory() as tmp:
+        for prompt, path in selected.items():
+            wav = Path(tmp)/"sample.wav"
+            subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-nostdin", "-v", "error", "-y",
+                            "-i", str(path), "-ac", "1", "-ar", "16000",
+                            "-c:a", "pcm_s16le", str(wav)], check=True, timeout=30)
+            with wave.open(str(wav), "rb") as f:
+                if not 0 < f.getnframes() <= 160000:
+                    raise ValueError("Reference outside bounded duration")
+                pcm = torch.from_numpy(np.frombuffer(f.readframes(f.getnframes()),
+                                                     dtype="<i2").astype(np.float32)).unsqueeze(0)
+            features = torchaudio.compliance.kaldi.fbank(pcm, num_mel_bins=80, sample_frequency=16000,
+                                                         dither=0.0, frame_length=25.0, frame_shift=10.0)
+            probes.append((prompt, features.unsqueeze(0)))
+    generator = torch.Generator().manual_seed(4107)
+    for frames in (8, 17, 64, 101, 255, 998):
+        probes.append((f"shape-{frames}", torch.randn(1, frames, 80, generator=generator)))
+    with torch.no_grad():
+        traced = torch.jit.trace(wrapper, probes[0][1], check_trace=False)
+        expected = []
+        for name, features in probes:
+            ref = wrapper(features).detach().cpu().numpy()
+            result = traced(features).detach().cpu().numpy()
+            if ref.shape != result.shape or ref.shape[0] != 1 or ref.shape[-1] != 37:
+                raise ValueError(f"Trace shape mismatch: {name}")
+            np.testing.assert_allclose(result, ref, atol=1e-4, rtol=1e-4)
+            expected.append(ref)
+    print(json.dumps({"stage":"TRACE_PARITY_PASS", "probes":len(probes)}, ensure_ascii=False), flush=True)
+
+    # A flexible time axis keeps original utterance lengths. FP32 is the
+    # initial reference conversion; FP16/quantization needs separate evidence.
+    t0 = time.perf_counter()
+    package = ct.convert(
+        traced,
+        convert_to="mlprogram",
+        inputs=[ct.TensorType(name="features",
+                    shape=ct.Shape(shape=(1, ct.RangeDim(lower_bound=8, upper_bound=998,
+                                                        default=100), 80)),
+                    dtype=np.float32)],
+        outputs=[ct.TensorType(name="log_probabilities", dtype=np.float32)],
+        minimum_deployment_target=ct.target.iOS17,
+        compute_precision=ct.precision.FLOAT32,
+        compute_units=ct.ComputeUnit.CPU_ONLY,
+    )
+    conversion_ms = (time.perf_counter()-t0)*1000
+    package.author = "Research-only Path to Polish candidate"
+    package.short_description = "Unlabelled 37-class encoder; NOT a pronunciation grader."
+    package.user_defined_metadata.update({"model_revision":REVISION, "cat_revision":CAT_REVISION,
+        "weights_sha256":WEIGHTS_SHA, "frontend":"raw_fbank_research_only",
+        "tokenizer_verified":"false", "learner_grade":"disabled"})
+    package.save(str(args.output))
+    rows = []
+    for (name, features), ref in zip(probes, expected):
+        times = []
+        for _ in range(2):
+            t0 = time.perf_counter()
+            result = package.predict({"features":features.detach().cpu().numpy()})["log_probabilities"]
+            times.append(round((time.perf_counter()-t0)*1000,2))
+        if result.shape != ref.shape or not np.isfinite(result).all():
+            raise ValueError(f"Core ML output shape/finite check failed: {name}")
+        delta = np.abs(result-ref)
+        # This is a numerical parity criterion, not a grading tolerance.
+        np.testing.assert_allclose(result, ref, atol=0.02, rtol=0.002)
+        rows.append({"input":name,"frames":features.shape[1],"output_frames":result.shape[1],
+                     "max_abs_delta":float(delta.max()),"mean_abs_delta":float(delta.mean()),
+                     "inference_ms":times})
+    print(json.dumps({"status":"COREML_UNLABELLED_NUMERICAL_PARITY_PASS",
+                      "revision":REVISION,"conversion_ms":round(conversion_ms,2),
+                      "package_bytes":sum(f.stat().st_size for f in args.output.rglob("*") if f.is_file()),
+                      "runtime":"macOS CPU only","probes":rows,
+                      "tokenizer_identity_established":False,"learner_grade":None},
+                     ensure_ascii=False,allow_nan=False), flush=True)
+
+
+if __name__=="__main__":
+    main()
