@@ -220,3 +220,23 @@ headphone/recording/provider/UI review, not simply green simulator CI.
 ## Owner override — 2026-11-12: pronunciation is first-class without an account
 
 Supersedes the V3 requirement to connect an adult private family account and separately opt into Azure/Groq as the user-facing route to basic pronunciation review. Every Speak exercise should play existing original Polish audio, record/replay on the iPhone, and automatically produce **source-grounded multicolour recognized-transcript feedback and one overall text-match estimate** from the real on-device multilingual speech recognizer. No Family form, service URL, user credentials, new accounts, remote speech providers or uploading personal recordings. A first model install can use public model hosting; subsequent inferences are offline. Transcript agreement is a useful first native review but is *not* independently proven phonetic/syllable acoustic grading. Genuine acoustic accuracy calibration remains separately outstanding. Preserve the old backend/family accounts; remove sign-in screens from the current native learning flow.
+
+
+## Owner override — 2026-11-30: substantive named tranches and cumulative certification
+
+Standing development workflow (issue #171; native draft PR #169). This supersedes any earlier workflow implying a routine CI wait between implementation checkpoints. It does not waive final integration or physical acceptance requirements.
+
+1. Define a named, coherent tranche with substantive implementation checkpoints and a meaningful cumulative integration boundary. Keep the active scope; do not invent unrelated work to fill the tranche.
+2. Complete a substantive implementation checkpoint. Run fast, targeted checks where feasible; commit source and tests and update the durable GitHub development log (issue #171 for pronunciation), with checkpoint ID, commit SHA, actual evidence, unresolved failures and next action.
+3. Immediately start the next checkpoint. Routine queued/running CI is NOT a stopping condition. Existing automatic CI may run in parallel; do not request redundant full certification, poll indefinitely, or require a user response between checkpoints.
+4. Accumulate coherent changes. Inspect and address verification failures as they emerge; fix blocking failures promptly, continue independent work where safe, and distinguish unverified implementation from passed tests. Never hide a known failure or certify a different SHA.
+5. Request cumulative certification of the exact tranche head at the meaningful integration boundary. Reuse relevant evidence, but do not treat earlier green checks as certification of a later head. Batch fixes and repeat the affected cumulative checks as needed. Physical acoustic validation remains separate from simulator/build certification.
+6. Stop only for actual tooling cutoff, essential owner guidance, or a real verification dependency that prevents further useful in-scope implementation. Leave a compact GitHub resume checkpoint; no artificial blockers or routine approval gates.
+
+### Active pronunciation tranches
+
+- **PTP-A — On-device pronunciation research foundation (P01–P04):** scoring audit; English meaning and guided learning consistency; reviewed-target data contract and dictionary coverage; local phoneme-model adapter, alignment, reproducible evidence/latency benchmark, privacy-safe timing. Cumulative gate: candidate build/tests and research harness smoke; real acoustic-model/corpus evidence separately required before grading. Do not block independent implementation on model downloads or pending CI.
+- **PTP-B — Acoustic feedback and targeted practice (P05–P07):** calibrated evidence contract, source-bound colours and one overall score, optional genuine sound-level detail, corrective guidance and mastery-driven practice. Build infrastructure against clearly marked fixtures as needed, but never surface synthetic/uncalibrated grades as actual learner results. Cumulative gate: native regression and real acoustic quality/latency evidence before enabling grading.
+- **PTP-C — Focused assessment and physical acceptance (P08–P09):** assessments restricted to introduced material, vocabulary/reading/listening/pronunciation separation, no answer leakage, progression regression and physical iPhone quality/latency witness. Cumulative gate: exact-head integration and owner physical acceptance, with outstanding evidence explicitly listed.
+
+On-device response time and pronunciation quality remain equally important. Free-tier services and offline/open models are authorized research comparators; normal learning must not require learner accounts, API keys, uploads or paid calls. Existing automatic CI is not disabled by this workflow change.
