@@ -409,7 +409,7 @@ struct LessonScreen: View {
                         Label(audio.hasRecording ? "Record again" : "Record", systemImage: "mic")
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(audio.isStarting)
+                    .disabled(audio.isStarting || audio.isPreparingRecording)
                 }
                 if audio.hasRecording && !audio.isRecording {
                     Button {
@@ -422,6 +422,8 @@ struct LessonScreen: View {
             }
             if audio.isStarting {
                 ProgressView("Preparing microphone…")
+            } else if audio.isPreparingRecording {
+                ProgressView("Checking recording…")
             } else if audio.isRecording {
                 Text("Recording… up to 10 seconds")
                     .foregroundStyle(.secondary)
