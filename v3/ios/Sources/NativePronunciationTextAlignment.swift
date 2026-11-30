@@ -74,47 +74,121 @@ enum NativePronunciationTextAlignment {
             }
         }
 
-        var correct = Array(repeating: 0, count: segments.count)
-        var errors = Array(repeating: 0, count: segments.count)
-        var i = expected.count, j = heard.count
-        while i > 0 || j > 0 {
-            if i > 0 && j > 0 {
-                let cost = expected[i-1] == heard[j-1] ? 0 : 1
-                if distance[i][j] == distance[i-1][j-1] + cost {
-                    if cost == 0 { correct[owners[i-1]] += 1 }
-                    else { errors[owners[i-1]] += 1 }
-                    i -= 1
-                    j -= 1
-                    continue
-                }
-            }
-            if i > 0 && distance[i][j] == distance[i-1][j] + 1 {
-                errors[owners[i-1]] += 1
-                i -= 1
-            } else if j > 0 {
-                let nearest = owners[min(max(i - 1, 0), owners.count - 1)]
-                errors[nearest] += 1
-                j -= 1
-            }
-        }
-
+        // Keep the whole-utterance edit distance unchanged. For colours,
+        // examine all equally optimal alignments, not just a chosen tie-break.
+        let hints = stableHints(expected: expected, heard: heard, owners: owners,
+                                segmentCount: segments.count, distance: distance)
         let difference = distance[expected.count][heard.count]
         let maximumLength = Double(Swift.max(expected.count, heard.count))
         let errorRatio = Double(difference) / maximumLength
         let similarity = Swift.max(0.0, 1.0 - errorRatio)
         let score = Int((similarity * 100.0).rounded())
-        let parts: [NativeColourPart] = segments.enumerated().map { index, text in
-            let weight = correct[index] + errors[index]
-            let hint: NativeColourPart.Hint
-            if weight == 0 {
-                hint = .uncertain
-            } else {
-                let fraction = Double(correct[index]) / Double(weight)
-                hint = fraction >= 0.85 ? .close : fraction >= 0.5 ? .review : .focus
-            }
-            return NativeColourPart(polish: text, hint: hint)
+        let parts = segments.enumerated().map {
+            NativeColourPart(polish: $0.element, hint: hints[$0.offset])
         }
         return .onDeviceRecognition(score: score, parts: parts)
+    }
+
+    private struct Edge {
+        let from: Int
+        let to: Int
+        let owner: Int
+        let match: Bool
+    }
+
+    private struct Bounds {
+        // close: correct / (correct + errors) >= 17/20
+        // review: correct / (correct + errors) >= 1/2
+        // Linear integer expressions avoid floating rounding at thresholds.
+        var closeLow = Int.max
+        var closeHigh = Int.min
+        var reviewLow = Int.max
+        var reviewHigh = Int.min
+
+        static let zero = Bounds(closeLow: 0, closeHigh: 0, reviewLow: 0, reviewHigh: 0)
+
+        mutating func include(_ previous: Bounds, close: Int, review: Int) {
+            guard previous.closeLow != Int.max else { return }
+            closeLow = min(closeLow, previous.closeLow + close)
+            closeHigh = max(closeHigh, previous.closeHigh + close)
+            reviewLow = min(reviewLow, previous.reviewLow + review)
+            reviewHigh = max(reviewHigh, previous.reviewHigh + review)
+        }
+
+        var hint: NativeColourPart.Hint {
+            if closeLow >= 0 { return .close }
+            if closeHigh < 0 && reviewLow >= 0 { return .review }
+            if reviewHigh < 0 { return .focus }
+            return .uncertain
+        }
+    }
+
+    private static func stableHints(expected: [Character], heard: [Character],
+                                    owners: [Int], segmentCount: Int,
+                                    distance: [[Int]]) -> [NativeColourPart.Hint] {
+        let rows = expected.count + 1, columns = heard.count + 1
+        let final = rows * columns - 1
+        var reachable = Array(repeating: false, count: final+1)
+        reachable[final] = true
+        var edges = [Edge]()
+        // Follow every optimal predecessor from the final cell. Reverse
+        // traversal guarantees the resulting reversed edges are topological.
+        for i in stride(from: rows-1, through: 0, by: -1) {
+            for j in stride(from: columns-1, through: 0, by: -1) {
+                let to = i*columns+j
+                guard reachable[to], to > 0 else { continue }
+                func append(_ pi: Int, _ pj: Int, owner: Int, match: Bool) {
+                    let from = pi*columns+pj
+                    reachable[from] = true
+                    edges.append(Edge(from: from, to: to, owner: owner, match: match))
+                }
+                let d = distance[i][j]
+                if i > 0 && j > 0 {
+                    let match = expected[i-1] == heard[j-1]
+                    if distance[i-1][j-1] + (match ? 0 : 1) == d {
+                        append(i-1, j-1, owner: owners[i-1], match: match)
+                    }
+                }
+                if i > 0 && distance[i-1][j]+1 == d {
+                    append(i-1, j, owner: owners[i-1], match: false)
+                }
+                if j > 0 && distance[i][j-1]+1 == d {
+                    append(i, j-1, owner: owners[min(max(i-1,0),owners.count-1)], match: false)
+                }
+            }
+        }
+        let lexical = Set(owners)
+        var hints = Array(repeating: NativeColourPart.Hint.uncertain, count: segmentCount)
+        // The common unique-alignment path is O(number of edits/matches).
+        if edges.count == reachable.filter({ $0 }).count - 1 {
+            var correct = Array(repeating: 0, count: segmentCount)
+            var errors = correct
+            for edge in edges {
+                if edge.match { correct[edge.owner] += 1 }
+                else { errors[edge.owner] += 1 }
+            }
+            for index in lexical {
+                let c = correct[index], e = errors[index]
+                hints[index] = 3*c >= 17*e ? .close : c >= e ? .review : .focus
+            }
+            return hints
+        }
+        // Keep pathological long, repetitive inputs bounded. Overall
+        // transcript agreement remains valid; uncertain colours are honest.
+        guard edges.count * lexical.count <= 2_000_000 else { return hints }
+        for index in lexical {
+            var bounds = Array(repeating: Bounds(), count: final+1)
+            bounds[0] = .zero
+            for edge in edges.reversed() {
+                let owns = edge.owner == index
+                let close = owns ? (edge.match ? 3 : -17) : 0
+                let review = owns ? (edge.match ? 1 : -1) : 0
+                let prior = bounds[edge.from]
+                bounds[edge.to].include(prior, close: close, review: review)
+            }
+            hints[index] = bounds[final].hint
+        }
+        return hints
     }
 
     private static func splitWordsPreservingWhitespace(_ text: String) -> [String] {
