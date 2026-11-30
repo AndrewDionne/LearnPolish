@@ -55,6 +55,8 @@ struct NativeFocusedAssessmentSession: View {
     @State private var reviewedGeneration: UUID?
     @State private var answered = 0
     @State private var correct = 0
+    @State private var missedIDs = Set<String>()
+    @State private var reviewingMisses = false
     @EnvironmentObject private var reviewer: NativeOnDevicePronunciation
     @StateObject private var audio = NativeAudio()
     @EnvironmentObject private var learner: LocalLearningStore
@@ -72,9 +74,15 @@ struct NativeFocusedAssessmentSession: View {
         cards.indices.contains(index) ? cards[index] : nil
     }
 
+    private var missedCards: [NativeFocusedAssessmentCard] {
+        NativeFocusedAssessmentRetry.cards(from: cards, missedIDs: missedIDs, kind: kind)
+    }
+
     var body: some View {
         VStack(spacing: 16) {
-            if let card = current {
+            if reviewingMisses {
+                missedReview
+            } else if let card = current {
                 HStack {
                     Label(kind.title, systemImage: kind.symbol).font(.subheadline.weight(.semibold))
                     Spacer()
@@ -126,14 +134,84 @@ struct NativeFocusedAssessmentSession: View {
                     description: Text(kind == .pronunciation
                         ? "\(answered) of \(cards.count) practice attempts saved. Audio is not retained. No acoustic test grade."
                         : "\(correct) of \(answered) submitted answers correct · \(cards.count - answered) skipped."))
-                Button("Done") { dismiss() }.buttonStyle(.borderedProminent)
+                if !missedCards.isEmpty {
+                    Button {
+                        audio.discard()
+                        reviewingMisses = true
+                    } label: {
+                        Label("Review missed (\(missedCards.count))", systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    Button("Done") { dismiss() }.buttonStyle(.bordered)
+                } else {
+                    Button("Done") { dismiss() }.buttonStyle(.borderedProminent)
+                }
                 Spacer()
             }
         }
         .padding(.horizontal)
-        .navigationTitle(kind.title + " test")
+        .navigationTitle(reviewingMisses ? "Review missed" : kind.title + " test")
         .navigationBarTitleDisplayMode(.inline)
         .onDisappear { audio.discard() }
+    }
+
+    private var missedReview: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(missedCards) { card in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(card.item.polish).font(.title2.weight(.semibold))
+                            Text(card.item.english).foregroundStyle(.secondary)
+                            if let guide = card.item.pronunciation, !guide.isEmpty {
+                                Text(guide).font(.caption).foregroundStyle(.secondary)
+                            }
+                            if card.item.audio != nil {
+                                Button {
+                                    audio.playReference(card.item, rate: 1)
+                                } label: {
+                                    Label("Hear Polish", systemImage: "play.circle")
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Divider()
+                    }
+                    if let message = audio.message {
+                        Text(message).font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical)
+            }
+            Button {
+                let retry = missedCards
+                guard !retry.isEmpty else { return }
+                audio.discard()
+                cards = retry.map {
+                    NativeFocusedAssessmentCard(item: $0.item, kind: $0.kind,
+                                                options: $0.options.shuffled())
+                }
+                index = 0
+                selected = nil
+                playedReference = false
+                feedback = nil
+                reviewedGeneration = nil
+                answered = 0
+                correct = 0
+                missedIDs = []
+                reviewingMisses = false
+            } label: {
+                Label("Retest missed words", systemImage: "checkmark.circle")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            Button("Back to results") {
+                audio.discard()
+                reviewingMisses = false
+            }
+            .frame(maxWidth: .infinity)
+        }
     }
 
     @ViewBuilder private func objective(_ card: NativeFocusedAssessmentCard) -> some View {
@@ -251,6 +329,7 @@ struct NativeFocusedAssessmentSession: View {
             selected = option
             answered += 1
             if option == expected { correct += 1 }
+            else { missedIDs.insert(card.id) }
         }
     }
 
