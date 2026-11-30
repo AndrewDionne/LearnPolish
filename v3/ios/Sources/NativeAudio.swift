@@ -30,6 +30,8 @@ struct NativeRecordingCompletionGate {
     @Published private(set) var takeGeneration = UUID()
     @Published var message: String?
     private(set) var recordingStopUptime: TimeInterval?
+    private(set) var modelWarmAtStop: Bool?
+    var modelReadyForTiming: (() -> Bool)?
     private var preparedPCM: [Int16]?
 
     /// In-memory only, bound to the currently usable microphone take.
@@ -106,6 +108,7 @@ struct NativeRecordingCompletionGate {
         qualityTask?.cancel()
         qualityTask = nil
         recordingStopUptime = nil
+        modelWarmAtStop = nil
         preparedPCM = nil
         takeGeneration = UUID()
         let expected = takeGeneration
@@ -139,6 +142,7 @@ struct NativeRecordingCompletionGate {
     func stopRecording() {
         guard isRecording else { return }
         recordingStopUptime = ProcessInfo.processInfo.systemUptime
+        modelWarmAtStop = modelReadyForTiming?()
         isRecording = false
         isPreparingRecording = true
         let expected = takeGeneration
@@ -153,6 +157,7 @@ struct NativeRecordingCompletionGate {
         // Automatic-stop callback is the earliest observable timestamp here.
         if recordingStopUptime == nil {
             recordingStopUptime = ProcessInfo.processInfo.systemUptime
+            modelWarmAtStop = modelReadyForTiming?()
         }
         isStarting = false
         isRecording = false
@@ -192,7 +197,9 @@ struct NativeRecordingCompletionGate {
 
     func discard() {
         playbackGeneration = UUID()
+        modelReadyForTiming = nil
         recordingStopUptime = nil
+        modelWarmAtStop = nil
         preparedPCM = nil
         takeGeneration = UUID()
         completionGate.reset(to: takeGeneration)
