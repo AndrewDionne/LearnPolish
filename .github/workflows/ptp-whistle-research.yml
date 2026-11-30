@@ -1,0 +1,53 @@
+name: PTP Polish Conformer portability
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/ptp-whistle-research.yml"
+      - "v3/research/whistle_preflight.py"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ptp-whistle-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  portability:
+    if: github.repository == 'AndrewDionne/LearnPolish' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_HUB_DISABLE_IMPLICIT_TOKEN: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Resolve immutable public Polish checkpoint revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/whistle"
+          curl --fail --location --retry 2 --max-time 60 "https://huggingface.co/api/models/THU-SPMI/whistle-small-polish/revision/1d42304" -o "$RUNNER_TEMP/whistle/model-info.json"
+          REV="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["sha"])' "$RUNNER_TEMP/whistle/model-info.json")"
+          [[ "$REV" =~ ^1d42304[0-9a-f]{33}$ ]]
+          echo "WHISTLE_REV=$REV" >> "$GITHUB_ENV"
+      - name: Fetch only model weights and JSON (not executable tokenizer)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in config.json hyper-p.json best-3.pt; do
+            curl --fail --location --retry 1 --max-time 300 "https://huggingface.co/THU-SPMI/whistle-small-polish/resolve/$WHISTLE_REV/$f" -o "$RUNNER_TEMP/whistle/$f"
+          done
+      - name: Install CPU tensor runtime
+        run: python -m pip install --disable-pip-version-check --index-url https://download.pytorch.org/whl/cpu 'torch==2.6.0'
+      - name: Inspect checkpoint with weights-only deserialization
+        env:
+          HF_HUB_OFFLINE: "1"
+        shell: bash
+        run: |
+          set -euo pipefail
+          python v3/research/whistle_preflight.py --model-dir "$RUNNER_TEMP/whistle" --revision "$WHISTLE_REV" | tee "$RUNNER_TEMP/whistle-receipt.json"
+          cat "$RUNNER_TEMP/whistle-receipt.json" >> "$GITHUB_STEP_SUMMARY"
