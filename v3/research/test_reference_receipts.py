@@ -25,6 +25,23 @@ class ReceiptTests(unittest.TestCase):
         self.assertEqual(report["warm_median_of_reference_medians_ms"], 100)
         self.assertIsNone(report["references_detail"]["nie"]["separation"])
 
+    def test_audio_identity_and_sequence_evidence(self):
+        first = receipt()
+        second = receipt()
+        for item in (first, second):
+            for i, sample in enumerate(item["samples"]):
+                sample["source_audio_sha256"] = str(i) * 64
+            first_sample = item["samples"][0]["unreviewed_target_probes"]
+            first_sample["tak"]["best_sequence_log_probability_per_frame"] = -.2
+            first_sample["nie"]["best_sequence_log_probability_per_frame"] = -.8
+        result = compare([first, second])
+        self.assertTrue(result["source_audio_identity_verified"])
+        self.assertEqual(result["reports"][0]["sequence_expected_beats_wrong"], 1)
+        second["samples"][0]["source_audio_sha256"] = "a" * 64
+        with self.assertRaises(ValueError):
+            compare([first, second])
+        self.assertFalse(compare([receipt()])["source_audio_identity_verified"])
+
     def test_reject_different_reference_cohorts(self):
         other = receipt()
         other["samples"].pop()
