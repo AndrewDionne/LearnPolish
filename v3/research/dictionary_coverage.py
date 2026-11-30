@@ -77,11 +77,13 @@ def main():
     p.add_argument("--manifest", required=True, type=Path)
     p.add_argument("--dictionary", required=True, type=Path)
     p.add_argument("--dictionary-id", required=True, help="Version/license provenance, not a local path")
+    p.add_argument("--upstream-mfa", action="store_true", help="Exclude nonlexical entries from unweighted upstream MFA dictionaries")
     p.add_argument("--output", required=True, type=Path)
     args = p.parse_args()
     raw = args.dictionary.read_bytes()
     source = args.manifest.read_bytes()
-    report = audit(json.loads(source), dictionary(raw.decode("utf-8-sig")))
+    report = audit(json.loads(source), dictionary(raw.decode("utf-8-sig"), upstream_mfa=args.upstream_mfa))
+    report["upstream_mfa"] = args.upstream_mfa
     report["dictionary_id"] = args.dictionary_id
     report["dictionary_sha256"] = hashlib.sha256(raw).hexdigest()
     report["manifest_sha256"] = hashlib.sha256(source).hexdigest()
