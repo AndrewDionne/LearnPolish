@@ -41,6 +41,8 @@ def main():
     p.add_argument("--cat-source", type=Path, required=True)
     p.add_argument("--manifest", type=Path, required=True)
     p.add_argument("--output", type=Path, required=True)
+    p.add_argument("--native-fixtures", type=Path,
+                   help="Write original public PCM and PyTorch evidence to an ephemeral fixture")
     p.add_argument("--compression-study", action="store_true",
                    help="Measure candidate FP16 and INT8 packages without activating them")
     args = p.parse_args()
@@ -68,6 +70,7 @@ def main():
 
     wrapper = BatchOne(encoder).eval()
     probes = []
+    pcm_by_prompt = {}
     manifest = json.loads(args.manifest.read_text())
     selected = select(manifest, args.manifest.parent, PROMPTS + CONTRAST_PROMPTS)
     if set(selected) != set(PROMPTS + CONTRAST_PROMPTS):
@@ -83,6 +86,8 @@ def main():
                     raise ValueError("Reference outside bounded duration")
                 pcm = torch.from_numpy(np.frombuffer(f.readframes(f.getnframes()),
                                                      dtype="<i2").astype(np.float32)).unsqueeze(0)
+            if args.native_fixtures:
+                pcm_by_prompt[prompt] = pcm[0].to(torch.int16).tolist()
             features = torchaudio.compliance.kaldi.fbank(pcm, num_mel_bins=80, sample_frequency=16000,
                                                          dither=0.0, frame_length=25.0, frame_shift=10.0)
             probes.append((prompt, features.unsqueeze(0)))
@@ -100,6 +105,14 @@ def main():
             np.testing.assert_allclose(result, ref, atol=1e-4, rtol=1e-4)
             expected.append(ref)
     print(json.dumps({"stage":"TRACE_PARITY_PASS", "probes":len(probes)}, ensure_ascii=False), flush=True)
+    if args.native_fixtures:
+        fixtures = [{"name": name, "pcm16": pcm_by_prompt[name], "expected": ref[0].tolist()}
+                    for (name, _), ref in zip(probes, expected) if name in pcm_by_prompt]
+        if len(fixtures) != len(selected):
+            raise ValueError("Incomplete native public audio fixtures")
+        with args.native_fixtures.open("x", encoding="utf-8") as f:
+            json.dump({"schema": 1, "model_revision": REVISION, "fixtures": fixtures},
+                      f, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
 
     # A flexible time axis keeps original utterance lengths. FP32 is the
     # initial reference conversion; FP16/quantization needs separate evidence.
