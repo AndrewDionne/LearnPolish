@@ -12,7 +12,7 @@ if [[ $# -ne 1 || ! "$1" =~ ^[0-9A-Fa-f]{8}-[0-9A-Fa-f-]+$ ]]; then
   exit 2
 fi
 DEVICE="$1"
-for tool in xcodegen python3; do
+for tool in xcodegen python3 node; do
   command -v "$tool" >/dev/null 2>&1 || { echo "Missing $tool" >&2; exit 2; }
 done
 if [[ ! -d "$DEVELOPER_DIR" ]]; then echo "Install full Xcode." >&2; exit 2; fi
@@ -46,6 +46,14 @@ if model:
 elif "iPhone" not in name:
     sys.exit("Selected device is not identified as an iPhone.")
 PY
+echo "Preparing original curriculum, reference audio and icon for $SHA"
+node v3/ios/scripts/prepare-assets.mjs
+[[ "$(git rev-parse --verify HEAD)" == "$SHA" ]] || {
+  echo "Source revision changed during preparation; no build attempted." >&2; exit 1
+}
+[[ -z "$(git status --porcelain --untracked-files=all)" ]] || {
+  echo "Asset preparation changed tracked or unexpected files; no build attempted." >&2; exit 1
+}
 echo "Building Path to Polish commit $SHA for physical iPhone $DEVICE"
 (cd v3/ios && xcodegen generate --spec project.yml)
 DERIVED="$HOME/Library/Developer/Xcode/DerivedData/PathToPolish-Verified-Device"
