@@ -53,7 +53,12 @@ def recover(data):
         raise ValueError("Missing serialized token IDs")
     if (len(units) != 37 or any(not isinstance(k, str) or type(v) is not int for k,v in units.items())
             or set(units.values()) != set(range(37)) or units.get(bos) != 0 or unk not in units):
-        raise ValueError("Unexpected class inventory or blank ID")
+        diagnostic = {"unit_count": len(units), "bos": bos, "bos_id": units.get(bos),
+                      "unknown": unk, "unknown_id": units.get(unk),
+                      "id_range": [min(units.values()), max(units.values())]
+                      if units and all(type(v) is int for v in units.values()) else None,
+                      "unit_preview": sorted(units.items(), key=lambda kv: str(kv[1]))[:120]}
+        raise ValueError("Unexpected class inventory or blank ID: " + json.dumps(diagnostic, ensure_ascii=False))
     checked = {}
     for word, ids in mapping.items():
         if (not isinstance(word, str) or not isinstance(ids, (list,tuple)) or not ids
