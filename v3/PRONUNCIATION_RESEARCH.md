@@ -30,3 +30,23 @@ Candidate aligner: Polish MFA dictionary/acoustic model (https://huggingface.co/
 6. A local CTC alignment primitive can test the model-output contract without shipping any model. Alignment is evidence extraction, not scoring. Maintain the recognition-labelled fallback until validated acoustic evidence exists. Never present an invented segment score, or convert silence/low confidence into a zero. Do not delay or block progress on an acoustic grade.
 
 Status: target inventory and evaluation protocol drafted, native reviewer and real acoustic corpus pending. P03 and P04 not certified.
+
+## PTP-A reproducible research workflow (2026-11-30)
+
+Run from repository root on a local development machine. Keep all input dictionaries, model files, corpora and detailed JSON output outside the repository. No raw recordings or identifying metadata belong in GitHub. The commands below are local-only; model/dictionary acquisition is a separate explicit action subject to license checks.
+
+```sh
+python3 -m unittest discover -s v3/research -p 'test_*.py' -v
+node v2/frontend/scripts/prepare-content.mjs
+python3 v3/research/dictionary_coverage.py --manifest v2/frontend/public/generated/lessons.json --dictionary "$PRIVATE_DIR/polish.tsv" --dictionary-id "$DICTIONARY_VERSION_LICENSE" --output "$PRIVATE_DIR/coverage.json"
+python3 v3/research/phonetic_targets.py --manifest v2/frontend/public/generated/lessons.json --targets "$PRIVATE_DIR/targets.json"
+python3 v3/research/phoneme_probe.py --model-dir "$PRIVATE_DIR/model" --wav "$PRIVATE_DIR/sample.wav" --phone "$REVIEWED_PHONE_1" --phone "$REVIEWED_PHONE_2" --repeat 5
+python3 v3/research/paired_benchmark.py --records "$PRIVATE_DIR/paired.json"
+```
+
+- Dictionary input is unweighted UTF-8 word-TAB-space-separated-phones; explicitly normalize a weighted upstream dictionary before use, preserving license/provenance. The coverage report is an inventory, not an approved phonetic target. Missing/unsupported words stay unmapped.
+- Target file schema: `schema_version: 1`, `status: research_only`, `targets` array. Each entry has `source_id`, exact `polish`, original `segments`, `review_status` (draft/native_reviewed), nonpersonal `review_receipt` for reviewed entries, and `variants` (ordered `phones` entries with `token` and zero-based contiguous `segments` indices, optional `stressed_segments`). Validation does not authenticate a review receipt; independent linguistic review is necessary.
+- Paired records: private array of `take_id`, `speaker_id`, `lexical_target`, `split` (development/held_out), `sample_class` (native/learner/contrast_error/noise_or_silence), `provenance` (licensed_public/explicitly_consented), and `probes` mapping each engine name to probe JSON or null. Both split partitions must be disjoint by speaker and constituent lexical word. Aggregate output excludes the private identities. Only compare timing on the same hardware and recording cohort; first-run alignment availability is not correctness. Warm summaries use one median per take, then nearest-rank p50/p95 across takes; physical stop-to-feedback is a separate metric.
+- Native engine timing logs contain only numeric duration fields and warm/cold status; collect physical iPhone timing separately from desktop inference. No synthetic score is learner-facing.
+
+PTP-A cumulative CI includes dependency-free research regressions and the existing native build/XCTest suite. A passing synthetic suite does not establish dictionary coverage, real model capability, human agreement, or physical latency. No acoustic model is shipped by these tools.
