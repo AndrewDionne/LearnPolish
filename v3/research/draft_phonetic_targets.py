@@ -50,7 +50,7 @@ RULES={g:tuple(tuple(v.split()) for v in raw.split("|")) for g,raw in RAW_RULES.
 LEXICAL=re.compile(r"[^\W\d_]+",re.UNICODE)
 
 
-def word_mapping(word, owners, phones):
+def word_mapping(word, owners, phones, *, rules=RULES):
     """Return one unique owner pattern for exact dictionary phones, or None.
 
     Distinct grapheme parses with identical segment ownership are equivalent.
@@ -70,7 +70,7 @@ def word_mapping(word, owners, phones):
             if end>len(word): continue
             group=tuple(sorted(set(owners[i:end])))
             if group!=tuple(range(group[0],group[-1]+1)): continue
-            for seq in RULES.get(word[i:end],()):
+            for seq in rules.get(word[i:end],()):
                 if phones[j:j+len(seq)]!=seq: continue
                 for tail in visit(end,j+len(seq)):
                     results.add((group,)*len(seq)+tail)
@@ -80,7 +80,7 @@ def word_mapping(word, owners, phones):
     return patterns[0] if len(patterns)==1 else None
 
 
-def target(item,entries):
+def target(item,entries, *, rules=RULES, diagnostics=None):
     text=item["polish"]
     parts=(item.get("pronunciationSegments") or {}).get("segments")
     if item.get("referenceReview")=="practice_only" or not item.get("audio"):
@@ -99,15 +99,19 @@ def target(item,entries):
     for match in LEXICAL.finditer(lowered):
         word=match.group()
         pronunciations=sorted(entries.get(word,()))
-        if not pronunciations: return None,"missing_dictionary_word"
+        if not pronunciations:
+            if diagnostics is not None: diagnostics.append({"word":word,"reason":"missing_dictionary_word"})
+            return None,"missing_dictionary_word"
         count*=len(pronunciations)
         if count>16: return None,"too_many_variants"
         candidates=[]
         for phones in pronunciations:
             if not phones or any(p!=unicodedata.normalize("NFC",p) for p in phones):
                 return None,"invalid_dictionary_token"
-            pattern=word_mapping(word,char_owners[match.start():match.end()],phones)
-            if pattern is None: return None,"unresolved_segment_mapping"
+            pattern=word_mapping(word,char_owners[match.start():match.end()],phones,rules=rules)
+            if pattern is None:
+                if diagnostics is not None: diagnostics.append({"word":word,"phones":list(phones),"segments":char_owners[match.start():match.end()],"reason":"unresolved_segment_mapping"})
+                return None,"unresolved_segment_mapping"
             candidates.append([{"token":p,"segments":list(indices)} for p,indices in zip(phones,pattern)])
         alternatives.append(candidates)
     if not alternatives: return None,"unsupported_source"
@@ -127,13 +131,14 @@ def generate(manifest,entries):
     unresolved=[]
     for lesson in manifest["lessons"]:
         for item in lesson["items"]:
-            draft,reason=target(item,entries)
+            details=[]
+            draft,reason=target(item,entries,diagnostics=details)
             if draft:
                 targets.append(draft)
                 counts["draft"]+=1
             else:
                 counts[reason]+=1
-                unresolved.append({"source_id":item["id"],"reason":reason})
+                unresolved.append({"source_id":item["id"],"reason":reason,"details":details})
     document={"schema_version":1,"status":"research_only","targets":targets}
     verified=validate(manifest,document)
     return document,{"status":"DRAFT_TARGET_MAPPING_RESEARCH_ONLY",
@@ -157,5 +162,9 @@ if __name__=="__main__":
                   dictionary_sha256=hashlib.sha256(raw).hexdigest(),
                   target_sha256=hashlib.sha256(args.output.read_bytes()).hexdigest())
     # Public aggregate only; exact target file remains on ephemeral runner.
-    report.pop("unresolved")
+    unresolved=report.pop("unresolved")
+    # These are original PUBLIC curriculum words and dictionary tokens, not
+    # learner speech. Compact deduplicated diagnostics for editorial review.
+    unique={json.dumps(d,ensure_ascii=False,sort_keys=True):d for row in unresolved for d in row["details"]}
+    print(json.dumps({"status":"PUBLIC_DRAFT_MAPPING_DIAGNOSTICS","details":[unique[k] for k in sorted(unique)]},ensure_ascii=False))
     print(json.dumps(report,ensure_ascii=False,allow_nan=False))
