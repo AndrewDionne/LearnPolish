@@ -473,13 +473,10 @@ struct LocalProgressBackup: Identifiable {
     @discardableResult
     func recordAttempt(item: LessonItem, mode: PracticeMode, understood: Bool?,
                        evidence: NativePracticeEvent.Evidence? = nil) -> Bool {
-        guard evidence == nil ||
-                 ((evidence == .matching && mode == .learn ||
-                   evidence == .dialogue && mode == .listen) && understood != nil)
-        else { return false }
         guard canSave, let owner = lessons.first(where: { lesson in
             lesson.items.contains(where: { $0.id == item.id })
         }), owner.availableModes.contains(mode),
+        evidence == nil || (understood != nil && evidence?.isValid(mode: mode, lesson: owner, item: item) == true),
         mode != .listen || (item.audio != nil && item.referenceReview != "practice_only"),
         regions.contains(where: { $0.id == expedition.selectedRegion }) else {
             return false
