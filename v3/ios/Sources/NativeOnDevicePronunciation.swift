@@ -21,8 +21,16 @@ import OSLog
     #endif
     private lazy var preparation: NativeSharedModelPreparation<WhisperKit> = {
         let loader = NativeSharedModelPreparation<WhisperKit> {
-            // Never use an English-only model for original Polish speech.
-            try await WhisperKit(WhisperKitConfig(model: "base", verbose: false))
+            // The pinned v1.0.0 initializer defaults to load=false when
+            // modelFolder is not explicitly provided. A downloaded model
+            // is not yet a ready recognizer: load the Core ML models here,
+            // during the first explicit Record action, not after Stop.
+            let model = try await WhisperKit(WhisperKitConfig(
+                model: "base", verbose: false, load: true))
+            guard model.modelState == .loaded else {
+                throw NativeOnDeviceSpeechError.modelSetup
+            }
+            return model
         }
         loader.onPhaseChange = { [weak self] phase in self?.preparationPhase = phase }
         return loader
