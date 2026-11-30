@@ -322,7 +322,7 @@ struct TouristStepScreen: View {
                         Label(audio.hasRecording ? "Record again" : "Record", systemImage: "mic")
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(audio.isStarting)
+                    .disabled(audio.isStarting || audio.isPreparingRecording)
                 }
                 if audio.hasRecording && !audio.isRecording {
                     Button {
@@ -335,6 +335,8 @@ struct TouristStepScreen: View {
             }
             if audio.isStarting {
                 ProgressView("Preparing microphone…")
+            } else if audio.isPreparingRecording {
+                ProgressView("Checking recording…")
             }
             if audio.hasRecording && !audio.isRecording {
                 if let original = learner.originalTouristItem(item.id, unit: unit, stepIndex: stepIndex) {
