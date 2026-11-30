@@ -68,8 +68,16 @@ enum NativeResearchFocusPlanner {
             }
             for token in tokens { support[token, default: []].insert(sourceID) }
         }
-        let ranked = support.filter { $0.value.count >= 2 }.sorted {
-            $0.value.count != $1.value.count ? $0.value.count > $1.value.count : $0.key < $1.key
+        // Repeated curriculum IDs with the same lexical text are one word.
+        func word(_ id: String) -> String {
+            (byID[id]?.sourceText ?? "").precomposedStringWithCanonicalMapping
+                .lowercased(with: Locale(identifier: "pl_PL"))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        func distinctWords(_ ids: Set<String>) -> Int { Set(ids.map(word)).count }
+        let ranked = support.filter { distinctWords($0.value) >= 2 }.sorted {
+            let l = distinctWords($0.value), r = distinctWords($1.value)
+            return l != r ? l > r : $0.key < $1.key
         }
         return ranked.prefix(limit).map { entry in
             let token = entry.key
@@ -81,7 +89,9 @@ enum NativeResearchFocusPlanner {
             }.map(\.sourceID).sorted()
             // First revisit evidenced words, then transfer to other introduced
             // examples with the same reviewed sound. At most six original IDs.
-            let ordered = supporting + candidates.filter { !entry.value.contains($0) }
+            var seenWords = Set<String>()
+            let ordered = (supporting + candidates.filter { !entry.value.contains($0) })
+                .filter { seenWords.insert(word($0)).inserted }
             return Recommendation(token: token, supportingSourceIDs: supporting,
                                   practiceSourceIDs: Array(ordered.prefix(6)))
         }
