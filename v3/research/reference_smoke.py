@@ -20,15 +20,17 @@ from dictionary_coverage import dictionary, words
 from phoneme_probe import read_pcm
 
 PROMPTS = ("tak", "nie", "dzień dobry", "dziękuję", "proszę", "przepraszam")
+# Original curated sound-lab references, not claimed minimal-pair recordings.
+CONTRAST_PROMPTS = ("sto", "sześć", "siedem", "cztery", "pięć", "lublin", "łotwa")
 
 
-def select(manifest, root):
+def select(manifest, root, prompts=PROMPTS):
     result = {}
     for lesson in manifest["lessons"]:
         for item in lesson["items"]:
             prompt = item["polish"].casefold().strip(" .!?")
             audio = item.get("audio")
-            if (prompt not in PROMPTS or prompt in result or not audio or
+            if (prompt not in prompts or prompt in result or not audio or
                     item.get("referenceReview") == "practice_only"):
                 continue
             if not audio.startswith("generated/audio/"):
@@ -36,7 +38,7 @@ def select(manifest, root):
             path = (root / unquote(audio.removeprefix("generated/"))).resolve()
             if path.is_relative_to(root.resolve()) and path.is_file() and path.suffix == ".mp3":
                 result[prompt] = path
-    if not {"tak", "nie"} <= result.keys():
+    if {"tak", "nie"} <= set(prompts) and not {"tak", "nie"} <= result.keys():
         raise ValueError("Required original reference pair not available")
     return result
 
@@ -66,7 +68,7 @@ def main():
     torch.set_num_threads(2)
     manifest = json.loads(args.manifest.read_text())
     entries = dictionary(args.dictionary.read_text(encoding="utf-8-sig"), upstream_mfa=True)
-    samples = select(manifest, args.manifest.parent)
+    samples = select(manifest, args.manifest.parent, PROMPTS + CONTRAST_PROMPTS)
     began = time.perf_counter()
     processor = AutoProcessor.from_pretrained(args.model_dir, local_files_only=True, trust_remote_code=False)
     model = AutoModelForCTC.from_pretrained(args.model_dir, local_files_only=True, trust_remote_code=False,
@@ -121,7 +123,10 @@ def main():
                          "model_inference_ms": times, "unreviewed_target_probes": contrasts})
     print(json.dumps({"status": "REAL_REFERENCE_SMOKE_RESEARCH_ONLY", "model_revision": args.revision,
                       "dictionary_sha256": hashlib.sha256(args.dictionary.read_bytes()).hexdigest(),
-                      "cpu_threads": 2, "model_load_ms": load_ms, "samples": rows,
+                      "cpu_threads": 2, "model_load_ms": load_ms,
+                      "samples": [r for r in rows if r["reference_text"] in PROMPTS],
+                      "contrast_samples": [r for r in rows if r["reference_text"] in CONTRAST_PROMPTS],
+                      "missing_contrast_references": sorted(set(CONTRAST_PROMPTS) - samples.keys()),
                       "learner_grade": None, "human_labels": False}, ensure_ascii=False, indent=2, allow_nan=False))
 
 
