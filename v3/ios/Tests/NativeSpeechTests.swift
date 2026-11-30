@@ -77,7 +77,12 @@ import AVFoundation
             channel[i] = Float(sin(2 * Double.pi * 240 * Double(i) / 44_100) * 0.15)
         }
         try source.write(from: pcm)
+        let samples = try PronunciationWave.preparedSamples(fromRecording: url)
         let output = try PronunciationWave.make(fromRecording: url)
+        XCTAssertEqual(try PronunciationWave.encode(samples: samples), output)
+        let features = try XCTUnwrap(NativeKaldiFbank.features(pcm16: samples))
+        XCTAssertFalse(features.isEmpty)
+        XCTAssertEqual(features[0].count, 80)
         // AVAudioFile's converter can trim a few encoder priming frames.
         // Assert the actual PCM format and an approximately 1-second
         // playable capture, not bit-exact decoded length.
