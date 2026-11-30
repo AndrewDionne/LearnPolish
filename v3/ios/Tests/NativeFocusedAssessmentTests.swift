@@ -159,6 +159,43 @@ import XCTest
         XCTAssertNil(NativeFocusedAssessmentSummary.results(kind: .listening, events: journal.events))
     }
 
+    func testMissedReviewRetainsOnlyOriginalWrongCardsAndNoPassiveReward() throws {
+        let lesson = try vocabulary()
+        let known = Array(lesson.items.prefix(5))
+        let cards = queue(.reading, lesson: lesson, known: known)
+        XCTAssertGreaterThanOrEqual(cards.count, 3)
+        let missed = Set([cards[0].id, cards[2].id, "not-an-original-source"])
+        let retry = NativeFocusedAssessmentRetry.cards(from: cards + [cards[0]], missedIDs: missed, kind: .reading)
+        XCTAssertEqual(retry.map(\.id), [cards[0].id, cards[2].id])
+        XCTAssertEqual(retry.map(\.options), [cards[0].options, cards[2].options])
+        XCTAssertTrue(NativeFocusedAssessmentRetry.cards(from: cards, missedIDs: missed, kind: .listening).isEmpty)
+        XCTAssertTrue(NativeFocusedAssessmentRetry.cards(from: cards, missedIDs: missed, kind: .pronunciation).isEmpty)
+        XCTAssertTrue(NativeFocusedAssessmentRetry.cards(from: cards, missedIDs: [], kind: .reading).isEmpty)
+        let malformed = NativeFocusedAssessmentCard(item: cards[0].item, kind: .reading,
+            options: [cards[0].item.english, cards[0].item.english, "other"])
+        XCTAssertTrue(NativeFocusedAssessmentRetry.cards(from: [malformed], missedIDs: missed, kind: .reading).isEmpty)
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let learner = LocalLearningStore(storageURL: folder.appendingPathComponent("learner.json"))
+        for item in known {
+            XCTAssertTrue(learner.recordAttempt(item: item, mode: .speak, understood: nil))
+        }
+        let first = cards[0].item
+        XCTAssertTrue(learner.recordAttempt(item: first, mode: .learn, understood: false, evidence: .readingRecall))
+        let before = learner.profile.practiceJournal?.events.count
+        let xp = learner.expedition.totalXP
+        _ = NativeFocusedAssessmentRetry.cards(from: cards, missedIDs: missed, kind: .reading)
+        XCTAssertEqual(learner.profile.practiceJournal?.events.count, before)
+        XCTAssertEqual(learner.expedition.totalXP, xp)
+        XCTAssertTrue(learner.recordAttempt(item: first, mode: .learn, understood: true, evidence: .readingRecall))
+        let summary = try XCTUnwrap(NativeFocusedAssessmentSummary.results(kind: .reading,
+            events: learner.profile.practiceJournal?.events ?? []))
+        XCTAssertEqual(summary.answered, 2)
+        XCTAssertEqual(summary.correct, 1)
+        XCTAssertEqual(summary.latestCorrect, true)
+    }
+
     func testLatestOutcomeRecoversWithoutErasingHistoricalAccuracy() throws {
         let lesson = try vocabulary()
         let known = Array(lesson.items.prefix(5))
