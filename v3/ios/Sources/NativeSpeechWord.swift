@@ -31,6 +31,7 @@ struct NativePronunciationPresentation {
 struct NativeSpeechWord: View {
     let polish: String
     let feedback: NativeSpeechFeedback?
+    var meaning: String? = nil
 
     private var result: NativePronunciationPresentation? {
         NativePronunciationPresentation(polish: polish, feedback: feedback)
@@ -41,6 +42,11 @@ struct NativeSpeechWord: View {
             formatted
                 .accessibilityLabel(polish)
                 .textSelection(.enabled)
+            if let meaning, !meaning.isEmpty {
+                Text(meaning)
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+            }
             if let result {
                 Text("\(result.score)/100")
                     .font(.title3.monospacedDigit().weight(.semibold))
