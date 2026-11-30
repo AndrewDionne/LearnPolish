@@ -232,6 +232,7 @@ Standing development workflow (issue #171; native draft PR #169). This supersede
 4. Accumulate coherent changes. Inspect and address verification failures as they emerge; fix blocking failures promptly, continue independent work where safe, and distinguish unverified implementation from passed tests. Never hide a known failure or certify a different SHA.
 5. Request cumulative certification of the exact tranche head at the meaningful integration boundary. Reuse relevant evidence, but do not treat earlier green checks as certification of a later head. Batch fixes and repeat the affected cumulative checks as needed. Physical acoustic validation remains separate from simulator/build certification.
 6. Stop only for actual tooling cutoff, essential owner guidance, or a real verification dependency that prevents further useful in-scope implementation. Leave a compact GitHub resume checkpoint; no artificial blockers or routine approval gates.
+7. Owner clarification (30 November 2026): a substantive checkpoint means a coherent, functional capability with supporting evidence—not a file edit, small test, commit, or documentation change. Continue independent development while research/CI runs; a checkpoint or tranche boundary is not by itself a reason to stop. Report actual scope and elapsed development, not inflated checkpoint counts.
 
 ### Active pronunciation tranches
 
