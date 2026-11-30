@@ -188,3 +188,22 @@ enum NativeFocusedAssessmentQueue {
         return cards
     }
 }
+
+
+/// Retest the original, already-introduced cards actually answered wrongly
+/// in this round. Passive review, skipped cards and ungraded Speak are
+/// never converted into errors; no new questions or distractors are generated.
+enum NativeFocusedAssessmentRetry {
+    static func cards(from original: [NativeFocusedAssessmentCard],
+                      missedIDs: Set<String>, kind: NativeFocusedAssessmentKind) -> [NativeFocusedAssessmentCard] {
+        guard kind != .pronunciation, !missedIDs.isEmpty else { return [] }
+        var seen = Set<String>()
+        return Array(original.filter { card in
+            card.kind == kind && missedIDs.contains(card.id) &&
+            card.correctOption != nil && card.options.count == 3 &&
+            Set(card.options).count == 3 &&
+            card.options.filter { $0 == card.correctOption }.count == 1 &&
+            seen.insert(card.id).inserted
+        }.prefix(NativeFocusedAssessmentQueue.batchLimit))
+    }
+}
