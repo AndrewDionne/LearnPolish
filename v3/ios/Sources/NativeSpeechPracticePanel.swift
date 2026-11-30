@@ -67,6 +67,7 @@ struct NativeSpeechPracticePanel: View {
         guard attemptedGeneration != generation || allowRetry else { return }
         let firstAttempt = attemptedGeneration != generation && !allowRetry
         let stoppedAt = audio.recordingStopUptime
+        let warmAtStop = audio.modelWarmAtStop
         attemptedGeneration = generation
         busy = true
         feedback = nil
@@ -80,16 +81,29 @@ struct NativeSpeechPracticePanel: View {
                 // Measure the first feedback publication, not manual retries.
                 // No identifiers, scores, transcripts, or recordings are logged.
                 if firstAttempt, let stoppedAt {
-                    let elapsed = Int(max(0, ProcessInfo.processInfo.systemUptime - stoppedAt) * 1000)
+                    let duration = max(0, ProcessInfo.processInfo.systemUptime - stoppedAt)
+                    let elapsed = Int(duration * 1000)
                     let scored: Bool
                     switch result {
                     case .onDeviceRecognition, .blend: scored = true
                     case .inconclusive: scored = false
                     }
                     latencyLog.info("stop_to_feedback_ms=\(elapsed, privacy: .public) scored=\(scored, privacy: .public)")
+                    #if DEBUG
+                    if let warmAtStop {
+                        reviewer.recordTiming(warmAtStop: warmAtStop, elapsed: duration,
+                                              outcome: scored ? .scored : .inconclusive)
+                    }
+                    #endif
                 }
             } catch {
                 guard !Task.isCancelled, audio.takeGeneration == generation else { return }
+                #if DEBUG
+                if firstAttempt, let stoppedAt, let warmAtStop {
+                    reviewer.recordTiming(warmAtStop: warmAtStop,
+                        elapsed: ProcessInfo.processInfo.systemUptime - stoppedAt, outcome: .failed)
+                }
+                #endif
                 message = (error as? LocalizedError)?.errorDescription ??
                     "Polish recognition was unavailable for this take."
             }
