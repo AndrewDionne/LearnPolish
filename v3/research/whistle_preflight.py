@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+from collections import OrderedDict
 from collections.abc import Mapping
 
 
@@ -24,7 +25,15 @@ def metadata(config, hyper):
 
 def inspect_checkpoint(path):
     import torch
-    checkpoint = torch.load(path, map_location="cpu", weights_only=True)
+    # The pinned public checkpoint uses the historical typing.OrderedDict
+    # global. Map only that alias to the standard library container; never
+    # permit arbitrary classes or fall back to unrestricted pickle.
+    globals_found = torch.serialization.get_unsafe_globals_in_checkpoint(path)
+    unsupported = sorted(set(globals_found) - {"typing.OrderedDict"})
+    if unsupported:
+        raise ValueError("Unapproved checkpoint globals: " + ", ".join(unsupported))
+    with torch.serialization.safe_globals([(OrderedDict, "typing.OrderedDict")]):
+        checkpoint = torch.load(path, map_location="cpu", weights_only=True)
     if not isinstance(checkpoint, Mapping):
         raise ValueError("Checkpoint is not a mapping")
     candidates = []
@@ -59,6 +68,10 @@ def main():
     if not all(f.is_file() for f in files):
         raise ValueError("Missing explicit local model files")
     config, hyper = [json.loads(f.read_text(encoding="utf-8")) for f in files[:2]]
+    # Publish JSON structure before attempting tensor loading, even if the
+    # upstream serialization requires an unsupported global.
+    print(json.dumps({"status": "WHISTLE_METADATA_ONLY", "revision": args.revision,
+                      "metadata": metadata(config, hyper)}, ensure_ascii=False), flush=True, file=__import__("sys").stderr)
     report = {"status": "WHISTLE_PORTABILITY_RESEARCH_ONLY", "revision": args.revision,
               "files": {f.name: {"sha256": sha256(f), "bytes": f.stat().st_size} for f in files},
               "metadata": metadata(config, hyper),
