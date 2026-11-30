@@ -1,5 +1,6 @@
 import Foundation
 import AVFoundation
+import WhisperKit
 
 enum PronunciationAudioError: LocalizedError {
     case unavailable, invalidLength, silence, clipping, invalidFormat
@@ -12,6 +13,31 @@ enum PronunciationAudioError: LocalizedError {
         case .clipping: return "The recording is distorted. Try again farther from the microphone."
         case .invalidFormat: return "This recording could not be converted for pronunciation checking."
         }
+    }
+}
+
+/// One bounded private take. Recognition uses the original float samples
+/// from WhisperKit's pinned converter; PCM16 is available to local acoustic
+/// experiments without re-reading the recording or uploading it.
+struct NativePreparedPronunciationTake: Sendable {
+    let recognitionSamples: [Float]
+    let pcm16: [Int16]
+
+    init(samples: [Float]) throws {
+        guard (9_600...160_000).contains(samples.count) else {
+            throw PronunciationAudioError.invalidLength
+        }
+        guard samples.allSatisfy(\.isFinite) else {
+            throw PronunciationAudioError.invalidFormat
+        }
+        let pcm = samples.map { sample -> Int16 in
+            let value = min(Float(1), max(Float(-1), sample))
+            let scaled = value < 0 ? (value * 32768).rounded() : (value * 32767).rounded()
+            return Int16(clamping: Int(scaled))
+        }
+        try PronunciationWave.validate(samples: pcm)
+        recognitionSamples = samples
+        pcm16 = pcm
     }
 }
 
@@ -30,6 +56,26 @@ enum PronunciationWave {
         let samples = try readSamples(fromRecording: url)
         try validate(samples: samples)
         return samples
+    }
+
+    /// Use exactly the same upstream converter as the prior audioPath
+    /// recognition API, once. Bound the file before upstream conversion.
+    static func prepareRecognition(fromRecording url: URL) throws -> NativePreparedPronunciationTake {
+        let source: AVAudioFile
+        do {
+            source = try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32,
+                                     interleaved: false)
+        } catch { throw PronunciationAudioError.unavailable }
+        let rate = source.processingFormat.sampleRate
+        guard rate.isFinite, rate > 0, rate <= 192_000, source.length > 0,
+              Double(source.length)/rate <= 10.1,
+              source.processingFormat.channelCount == 1 else {
+            throw PronunciationAudioError.invalidLength
+        }
+        let samples: [Float]
+        do { samples = try AudioProcessor.loadAudioAsFloatArray(fromPath: url.path) }
+        catch { throw PronunciationAudioError.unavailable }
+        return try NativePreparedPronunciationTake(samples: samples)
     }
 
     private static func readSamples(fromRecording url: URL) throws -> [Int16] {
@@ -80,7 +126,7 @@ enum PronunciationWave {
         return samples
     }
 
-    private static func validate(samples: [Int16]) throws {
+    fileprivate static func validate(samples: [Int16]) throws {
         let count = samples.count
         guard count >= 9_600 && count <= 160_000 else {
             throw PronunciationAudioError.invalidLength
