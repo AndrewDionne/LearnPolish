@@ -14,7 +14,7 @@ jobs:
   conversion:
     if: github.repository == 'AndrewDionne/LearnPolish' && github.event.repository.private == false
     runs-on: macos-15
-    timeout-minutes: 25
+    timeout-minutes: 35
     env:
       HF_HUB_DISABLE_TELEMETRY: "1"
       HF_HUB_DISABLE_IMPLICIT_TOKEN: "1"
@@ -51,7 +51,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python v3/research/whistle_coreml.py --model-dir "$RUNNER_TEMP/whistle" --cat-source "$RUNNER_TEMP/cat-encoder" --manifest v2/frontend/public/generated/lessons.json --output "$RUNNER_TEMP/WhistleResearch.mlpackage" | tee "$RUNNER_TEMP/coreml-receipt.jsonl"
+          python v3/research/whistle_coreml.py --model-dir "$RUNNER_TEMP/whistle" --cat-source "$RUNNER_TEMP/cat-encoder" --manifest v2/frontend/public/generated/lessons.json --output "$RUNNER_TEMP/WhistleResearch.mlpackage" --compression-study | tee "$RUNNER_TEMP/coreml-receipt.jsonl"
           cat "$RUNNER_TEMP/coreml-receipt.jsonl" >> "$GITHUB_STEP_SUMMARY"
       # Research package stays on the ephemeral runner. Do not upload
       # model weights or install an unlabelled model in the learner app.
