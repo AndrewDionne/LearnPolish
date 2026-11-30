@@ -4,6 +4,8 @@ on:
     paths:
       - "v3/research/whistle_cross_recording.py"
       - "v3/research/test_whistle_cross_recording.py"
+      - "v3/research/whistle_ctc_adapter.py"
+      - "v3/research/test_whistle_ctc_adapter.py"
       - ".github/workflows/ptp-cross-recording.yml"
   workflow_dispatch:
 permissions:
@@ -15,7 +17,7 @@ jobs:
   cross-recording:
     if: github.repository == 'AndrewDionne/LearnPolish' && github.event.repository.private == false
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     env:
       HF_HUB_DISABLE_TELEMETRY: "1"
       HF_HUB_DISABLE_IMPLICIT_TOKEN: "1"
@@ -31,7 +33,9 @@ jobs:
         with:
           node-version: "22"
       - name: Validate bounded corpus parsing and privacy contract
-        run: python -m unittest discover -s v3/research -p 'test_whistle_cross_recording.py' -v
+        run: |
+          python -m unittest discover -s v3/research -p 'test_whistle_cross_recording.py' -v
+          python -m unittest discover -s v3/research -p 'test_whistle_ctc_adapter.py' -v
       - name: Compile original public reference inventory
         run: node v2/frontend/scripts/prepare-content.mjs
       - name: Download pinned public test shards only (CC BY 4.0)
@@ -74,4 +78,19 @@ jobs:
           for f in "$RUNNER_TEMP/mswc"/audio-*.tar.gz; do args+=(--archive "$f"); done
           python v3/research/whistle_cross_recording.py --model-dir "$RUNNER_TEMP/whistle" --cat-source "$RUNNER_TEMP/cat-encoder" --manifest v2/frontend/public/generated/lessons.json --splits "$RUNNER_TEMP/mswc/splits.tar.gz" "${args[@]}" | tee "$RUNNER_TEMP/cross-recording.json"
           cat "$RUNNER_TEMP/cross-recording.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Fetch pinned unweighted Polish dictionary for separate adapter targets
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 2 --max-time 120 "https://raw.githubusercontent.com/MontrealCorpusTools/mfa-models/9cbc4c96af41b8a0acbd98eb75888839af9f1e17/dictionary/polish/mfa/polish_mfa.dict" -o "$RUNNER_TEMP/polish.tsv"
+          echo "dd733a494f686d4902eeea53ddc8660e0059c2962987e3095982911f13a44068  $RUNNER_TEMP/polish.tsv" | sha256sum -c -
+      - name: Fit independent CTC adapter and orderless control (research only)
+        shell: bash
+        env:
+          HF_HUB_OFFLINE: "1"
+          TRANSFORMERS_OFFLINE: "1"
+        run: |
+          set -euo pipefail
+          python v3/research/whistle_ctc_adapter.py --model-dir "$RUNNER_TEMP/whistle" --cat-source "$RUNNER_TEMP/cat-encoder" --manifest v2/frontend/public/generated/lessons.json --dictionary "$RUNNER_TEMP/polish.tsv" --splits "$RUNNER_TEMP/mswc/splits.tar.gz" --archive "$RUNNER_TEMP/mswc/audio-0.tar.gz" | tee "$RUNNER_TEMP/adapter-receipt.json"
+          cat "$RUNNER_TEMP/adapter-receipt.json" >> "$GITHUB_STEP_SUMMARY"
       # No clips, speaker IDs, model artifacts, or private data are uploaded.
