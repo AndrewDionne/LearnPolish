@@ -95,6 +95,11 @@ struct NativeResearchAcousticProjection {
         let hint: Hint
         let focusedTokens: [String]
     }
+    let sourceID: String
+    let modelRevision: String
+    let tokenizerDigest: String
+    let frontendID: String
+    let targetDigest: String
     let segments: [Segment]
     let probabilityRange: ClosedRange<Double>?
     let alignedVariantCount: Int
@@ -133,7 +138,9 @@ struct NativeResearchAcousticProjection {
         guard evidence.variants.count == target.variants.count,
               Set(evidence.variants.map(\.variantIndex)) == Set(target.variants.indices)
         else {
-            return Self(segments: uncertain, probabilityRange: nil,
+            return Self(sourceID: target.sourceID, modelRevision: target.modelRevision,
+                        tokenizerDigest: target.tokenizerDigest, frontendID: frontendID,
+                        targetDigest: targetDigest, segments: uncertain, probabilityRange: nil,
                         alignedVariantCount: evidence.variants.count,
                         acceptedVariantCount: target.variants.count)
         }
@@ -184,7 +191,9 @@ struct NativeResearchAcousticProjection {
         } else {
             range = nil
         }
-        return Self(segments: segments, probabilityRange: range,
+        return Self(sourceID: target.sourceID, modelRevision: target.modelRevision,
+                    tokenizerDigest: target.tokenizerDigest, frontendID: frontendID,
+                    targetDigest: targetDigest, segments: segments, probabilityRange: range,
                     alignedVariantCount: evidence.variants.count,
                     acceptedVariantCount: target.variants.count)
     }
