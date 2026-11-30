@@ -50,6 +50,7 @@ struct NativeFocusedAssessmentSession: View {
     @State private var selected: String?
     @State private var playedReference = false
     @State private var feedback: NativeSpeechFeedback?
+    @State private var reviewedGeneration: UUID?
     @State private var answered = 0
     @State private var correct = 0
     @StateObject private var audio = NativeAudio()
@@ -58,7 +59,10 @@ struct NativeFocusedAssessmentSession: View {
 
     init(kind: NativeFocusedAssessmentKind, cards: [NativeFocusedAssessmentCard]) {
         self.kind = kind
-        _cards = State(initialValue: cards)
+        // Freeze fresh answer order for this session, not every view render.
+        _cards = State(initialValue: cards.map {
+            NativeFocusedAssessmentCard(item: $0.item, kind: $0.kind, options: $0.options.shuffled())
+        })
     }
 
     private var current: NativeFocusedAssessmentCard? {
@@ -98,7 +102,9 @@ struct NativeFocusedAssessmentSession: View {
                     if kind == .pronunciation {
                         Button("Skip") { advance() }
                             .disabled(audio.isRecording || audio.isStarting)
-                        Button(index + 1 == cards.count ? "Save & finish" : "Save & next") {
+                        Button(reviewedGeneration == audio.takeGeneration
+                               ? (index + 1 == cards.count ? "Save & finish" : "Save & next")
+                               : "Save without review") {
                             saveRecording(card)
                         }
                         .buttonStyle(.borderedProminent)
@@ -115,7 +121,7 @@ struct NativeFocusedAssessmentSession: View {
                 ContentUnavailableView(
                     "Test finished", systemImage: "checkmark.circle",
                     description: Text(kind == .pronunciation
-                        ? "\(answered) of \(cards.count) recordings saved as practice. No acoustic test grade."
+                        ? "\(answered) of \(cards.count) practice attempts saved. Audio is not retained. No acoustic test grade."
                         : "\(correct) of \(answered) submitted answers correct · \(cards.count - answered) skipped."))
                 Button("Done") { dismiss() }.buttonStyle(.borderedProminent)
                 Spacer()
@@ -203,7 +209,11 @@ struct NativeFocusedAssessmentSession: View {
             ProgressView("Preparing microphone…")
         }
         if audio.hasRecording && !audio.isRecording {
-            NativeSpeechPracticePanel(item: card.item, audio: audio, feedback: $feedback)
+            NativeSpeechPracticePanel(item: card.item, audio: audio, feedback: $feedback,
+                onReviewPhase: { generation, finished in
+                    guard audio.takeGeneration == generation else { return }
+                    reviewedGeneration = finished ? generation : nil
+                })
                 .id(card.id)
         }
         // Reference playback is withheld until the first usable take.
@@ -249,6 +259,7 @@ struct NativeFocusedAssessmentSession: View {
     private func advance() {
         audio.discard()
         feedback = nil
+        reviewedGeneration = nil
         selected = nil
         playedReference = false
         index += 1
