@@ -50,6 +50,67 @@ RULES={g:tuple(tuple(v.split()) for v in raw.split("|")) for g,raw in RAW_RULES.
 LEXICAL=re.compile(r"[^\W\d_]+",re.UNICODE)
 
 
+# Explicit source-specific draft ownership for actual unresolved variants
+# observed in isolated audit #46532747371. These are NOT a pronunciation
+# dictionary: an exact sequence must already exist in the pinned MFA source.
+# Each chunk consumes original letters and owns only its proposed phones.
+# Avoid globally broadening grapheme rules or hiding unusual alternatives.
+# No stress or native-review assertion is added by these draft overrides.
+EXACT_DRAFT_CHUNKS = (
+    (("a","a"),("nn","n̪"),("a","a")),
+    (("a","a"),("u","w"),("s","s̪"),("t","t̪"),("r","r"),("a","a"),("li","ʎ"),("a","a")),
+    (("a","a"),("u","w"),("s","s̪"),("t","t̪"),("r","rʲ"),("i","j"),("a","a")),
+    (("a","a"),("u","w"),("t","t̪"),("o","ɔ"),("b","b"),("u","u"),("s","s̪")),
+    (("a","a"),("u","w"),("t","t̪"),("o","ɔ"),("b","b"),("u","u"),("s","s̪"),("o","ɔ"),("w","v"),("y","ɨ")),
+    (("b","b"),("e","ɛ"),("l","l"),("g","ɟ"),("i","j"),("a","a")),
+    (("dzi","dʑ"),("e","ɛ"),("wi","vʲ"),("ę","ɛ ɲ"),("ć","tɕ")),
+    (("dzi","dʑ"),("e","ɛ"),("wi","vʲ"),("ę","ɛ ɲ"),("ć","tɕ"),("s","s̪"),("e","ɛ"),("t","t̪")),
+    (("dzi","dʑ"),("e","ɛ"),("wi","vʲ"),("ę","ɛ ɲ"),("ćdzi","dʑ"),("e","ɛ"),("si","ɕ"),("ą","ɔ n̪"),("t","t̪")),
+    (("dzi","dʑ"),("e","ɛ"),("si","ɕ"),("ę","ɛ ɲ"),("ć","tɕ")),
+    (("i","i"),("nn","n̪"),("e","ɛ")),
+    (("i","i"),("nn","n̪"),("y","ɨ")),
+    (("j","j"),("a","a"),("bł","p"),("k","k"),("a","a")),
+    (("j","j"),("o","ɔ"),("a","a"),("nn","n̪"),("a","a")),
+    (("k","k"),("o","ɔ"),("r","r"),("e","ɛ"),("a","j a")),
+    (("m","m"),("e","ɛ"),("n","ɲ"),("u","i")),
+    (("n","n̪"),("a","a"),("j","j"),("b","b"),("l","ʎ"),("i","i"),("ższ","ʂ"),("a","a")),
+    (("n","n̪"),("a","a"),("j","j"),("b","b"),("l","ʎ"),("i","i"),("ższ","ʂ"),("y","ɨ")),
+    (("n","n̪"),("o","ɔ"),("r","r"),("w","v"),("e","ɛ"),("g","ɟ"),("i","j"),("a","a")),
+    (("pi","pʲ"),("e","ɛ"),("r","r"),("wsz","ʂ"),("a","a")),
+    (("pi","pʲ"),("ę","ɛ ɲ"),("ćdzi","dʑ"),("e","ɛ"),("si","ɕ"),("ą","ɔ n̪"),("t","t̪")),
+    (("pi","pʲ"),("ę","ɛ ɲ"),("ć","tɕ"),("s","s̪"),("e","ɛ"),("t","t̪")),
+    (("s","s̪"),("a","a"),("u","w"),("d","d̪"),("y","ɨ"),("j","j"),("s","s̪"),("k","k"),("a","a")),
+    (("u","u"),("k","k"),("r","r"),("a","a"),("i","j i"),("n","n̪"),("a","a")),
+    (("o","ɔ"),("dd","d̪"),("y","ɨ"),("ch","x"),("a","a"),("ć","tɕ")),
+    (("gh","ɡ"),("a","a"),("n","n̪"),("a","a")),
+    (("sz","ʂ"),("e","ɛ"),("ść","ʑ"),("dzi","dʑ"),("e","ɛ"),("si","ɕ"),("ą","ɔ n̪"),("t","t̪")),
+)
+EXACT_DRAFTS = {}
+for chunks in EXACT_DRAFT_CHUNKS:
+    spelling="".join(g for g,_ in chunks)
+    sequence=tuple(p for _,phones in chunks for p in phones.split())
+    if (spelling,sequence) in EXACT_DRAFTS:
+        raise ValueError("Duplicate explicit draft mapping")
+    EXACT_DRAFTS[(spelling,sequence)]=chunks
+
+
+def explicit_ownership(word, owners, phones):
+    chunks=EXACT_DRAFTS.get((word,tuple(phones)))
+    if chunks is None: return None
+    pattern=[]
+    start=0
+    for spelling,sequence in chunks:
+        end=start+len(spelling)
+        if word[start:end]!=spelling: return None
+        group=tuple(sorted(set(owners[start:end])))
+        if not group or group!=tuple(range(group[0],group[-1]+1)): return None
+        pattern.extend([group]*len(sequence.split()))
+        start=end
+    if start!=len(word) or len(pattern)!=len(phones): return None
+    if {i for group in pattern for i in group}!=set(owners): return None
+    return tuple(pattern)
+
+
 def word_mapping(word, owners, phones, *, rules=RULES):
     """Return one unique owner pattern for exact dictionary phones, or None.
 
@@ -60,6 +121,9 @@ def word_mapping(word, owners, phones, *, rules=RULES):
         return None
     if len(set(owners))==1:
         return tuple((owners[0],) for _ in phones)
+    # Exact dictionary variant from the previous audit, never an alias.
+    draft=explicit_ownership(word,owners,phones)
+    if draft is not None: return draft
     @lru_cache(maxsize=None)
     def visit(i,j):
         if i==len(word) and j==len(phones): return ((),)
