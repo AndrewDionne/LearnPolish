@@ -501,6 +501,13 @@ struct ReviewScreen: View {
                     }
                 }
             }
+            Section("Test what you have learned") {
+                NavigationLink {
+                    NativeFocusedAssessmentMenu()
+                } label: {
+                    Label("Focused tests", systemImage: "checklist")
+                }
+            }
             if !reinforcement.isEmpty {
                 Section("Reinforce earlier learning") {
                     NavigationLink {
