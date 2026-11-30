@@ -37,11 +37,20 @@ def sha(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def load_encoder(source, config, weights):
+MULTILINGUAL_REVISION = "83add32935aeefac3a5fed910283e975fe946116"
+MULTILINGUAL_WEIGHTS_SHA = "cc9f3afad4d6ce75dfadcda2b14fd884d72485fbaa1b30c85daeb4fb476b757d"
+MULTILINGUAL_TOKENIZER_SHA = "4be8c9593ae6afc772067554022481c53dc5ea2cd889d1036e992bb02c493130"
+
+
+def load_encoder(source, config, weights, *, candidate="polish"):
     import torch
-    if config.get("encoder") != {"type": "ConformerNet", "kwargs": EXPECTED_CONFIG}:
+    if candidate not in ("polish", "multilingual"):
+        raise ValueError("Unknown pinned candidate")
+    expected = EXPECTED_CONFIG if candidate == "polish" else {**EXPECTED_CONFIG, "num_classes":75}
+    digest = WEIGHTS_SHA if candidate == "polish" else MULTILINGUAL_WEIGHTS_SHA
+    if config.get("encoder") != {"type": "ConformerNet", "kwargs": expected}:
         raise ValueError("Unexpected pinned encoder configuration")
-    if sha(weights) != WEIGHTS_SHA:
+    if sha(weights) != digest:
         raise ValueError("Checkpoint digest mismatch")
     # Load only the two pinned, inspected upstream modules. Avoid CAT's package
     # initializers, which import unrelated training/decoder dependencies.
@@ -59,7 +68,7 @@ def load_encoder(source, config, weights):
         sys.modules[spec.name] = module
         setattr(package, name, module)
         spec.loader.exec_module(module)
-    model = package.encoder.ConformerNet(**EXPECTED_CONFIG).eval()
+    model = package.encoder.ConformerNet(**expected).eval()
     unsafe = set(torch.serialization.get_unsafe_globals_in_checkpoint(weights))
     if unsafe - {"typing.OrderedDict"}:
         raise ValueError("Unexpected checkpoint serialization globals")
