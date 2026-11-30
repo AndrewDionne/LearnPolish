@@ -3,6 +3,10 @@ on:
   pull_request:
     paths:
       - "v3/research/whistle_coreml.py"
+      - "v3/ios/scripts/NativeAcousticParityProbe.swift"
+      - "v3/ios/Sources/NativeAcousticEncoder.swift"
+      - "v3/ios/Sources/NativeKaldiFbank.swift"
+      - "v3/ios/Sources/NativePosteriorReference.swift"
       - ".github/workflows/ptp-whistle-coreml.yml"
   workflow_dispatch:
 permissions:
@@ -51,7 +55,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python v3/research/whistle_coreml.py --model-dir "$RUNNER_TEMP/whistle" --cat-source "$RUNNER_TEMP/cat-encoder" --manifest v2/frontend/public/generated/lessons.json --output "$RUNNER_TEMP/WhistleResearch.mlpackage" --compression-study | tee "$RUNNER_TEMP/coreml-receipt.jsonl"
+          python v3/research/whistle_coreml.py --model-dir "$RUNNER_TEMP/whistle" --cat-source "$RUNNER_TEMP/cat-encoder" --manifest v2/frontend/public/generated/lessons.json --output "$RUNNER_TEMP/WhistleResearch.mlpackage" --compression-study --native-fixtures "$RUNNER_TEMP/native-public-fixtures.json" | tee "$RUNNER_TEMP/coreml-receipt.jsonl"
           cat "$RUNNER_TEMP/coreml-receipt.jsonl" >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify native Swift PCM-to-Core ML evidence with original public recordings
+        shell: bash
+        run: |
+          set -euo pipefail
+          swiftc -O -swift-version 5 -parse-as-library \
+            v3/ios/Sources/NativeKaldiFbank.swift \
+            v3/ios/Sources/NativePosteriorReference.swift \
+            v3/ios/Sources/NativeAcousticEncoder.swift \
+            v3/ios/scripts/NativeAcousticParityProbe.swift \
+            -o "$RUNNER_TEMP/native-acoustic-probe"
+          "$RUNNER_TEMP/native-acoustic-probe" "$RUNNER_TEMP/WhistleResearch.mlpackage" "$RUNNER_TEMP/native-public-fixtures.json" | tee "$RUNNER_TEMP/native-acoustic-receipt.json"
+          cat "$RUNNER_TEMP/native-acoustic-receipt.json" >> "$GITHUB_STEP_SUMMARY"
       # Research package stays on the ephemeral runner. Do not upload
       # model weights or install an unlabelled model in the learner app.
