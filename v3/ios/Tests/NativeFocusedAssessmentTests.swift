@@ -115,6 +115,50 @@ import XCTest
             events: journal.events)
         XCTAssertEqual(prioritized.first?.id, item.id)
     }
+    func testFocusedPronunciationHistoryIsExplicitAndNeverAnObjectiveScore() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let path = folder.appendingPathComponent("learner.json")
+        let learner = LocalLearningStore(storageURL: path)
+        let lesson = try XCTUnwrap(learner.lessons.first { $0.id == "numbers_1-20" })
+        let items = Array(lesson.items.filter { $0.audio != nil && $0.referenceReview != "practice_only" }.prefix(3))
+        XCTAssertEqual(items.count, 3)
+        let first = try XCTUnwrap(items.first)
+        XCTAssertFalse(learner.recordAttempt(item: first, mode: .speak, understood: nil, evidence: .pronunciationRecall))
+        for item in items {
+            XCTAssertTrue(learner.recordAttempt(item: item, mode: .speak, understood: nil))
+        }
+        let initialEvents = learner.profile.practiceJournal?.events ?? []
+        XCTAssertNil(NativeFocusedAssessmentSummary.results(kind: .pronunciation, events: initialEvents))
+        let initial = NativeFocusedAssessmentQueue.snapshot(kind: .pronunciation, lessons: [lesson],
+            records: learner.profile.records, events: initialEvents)
+        XCTAssertEqual(initial.first?.id, first.id)
+        XCTAssertFalse(learner.recordAttempt(item: first, mode: .learn, understood: true, evidence: .pronunciationRecall))
+        XCTAssertFalse(learner.recordAttempt(item: first, mode: .speak, understood: true, evidence: .pronunciationRecall))
+        XCTAssertTrue(learner.recordAttempt(item: first, mode: .speak, understood: nil, evidence: .pronunciationRecall))
+        let reopened = LocalLearningStore(storageURL: path)
+        let journal = try XCTUnwrap(reopened.profile.practiceJournal)
+        let result = try XCTUnwrap(NativeFocusedAssessmentSummary.results(kind: .pronunciation, events: journal.events))
+        XCTAssertEqual(result.answered, 1)
+        XCTAssertNil(result.latestCorrect)
+        XCTAssertEqual(journal.events.last?.outcome, .recorded)
+        XCTAssertEqual(journal.events.last?.evidence, .pronunciationRecall)
+        let saved = reopened.record(for: first, mode: .speak)
+        XCTAssertEqual(saved.attempts, 2)
+        XCTAssertEqual(saved.completed, 0)
+        XCTAssertNil(saved.objectiveAttempts)
+        XCTAssertNil(saved.objectiveCorrect)
+        let projected = try journal.projectedRecords(lessons: reopened.lessons)
+        XCTAssertEqual(projected["speak:" + first.id]?.attempts, 2)
+        XCTAssertNil(projected["speak:" + first.id]?.objectiveAttempts)
+        XCTAssertNil(projected["speak:" + first.id]?.objectiveCorrect)
+        XCTAssertNoThrow(try reopened.makeLocalExport())
+        let next = NativeFocusedAssessmentQueue.snapshot(kind: .pronunciation, lessons: [lesson],
+            records: reopened.profile.records, events: journal.events)
+        XCTAssertNotEqual(next.first?.id, first.id)
+        XCTAssertNil(NativeFocusedAssessmentSummary.results(kind: .listening, events: journal.events))
+    }
+
     func testLatestOutcomeRecoversWithoutErasingHistoricalAccuracy() throws {
         let lesson = try vocabulary()
         let known = Array(lesson.items.prefix(5))
