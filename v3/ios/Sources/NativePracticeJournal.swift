@@ -14,6 +14,27 @@ struct NativePracticeEvent: Codable, Identifiable, Equatable {
     enum Evidence: String, Codable {
         case matching
         case dialogue
+        case vocabularyRecall
+        case readingRecall
+        case listeningRecall
+
+        func isValid(mode: PracticeMode, lesson: Lesson, item: LessonItem) -> Bool {
+            switch self {
+            case .matching:
+                return mode == .learn
+            case .dialogue:
+                return mode == .listen && lesson.microDialogues?.contains(where: {
+                    $0.turns.last?.itemId == item.id
+                }) == true
+            case .vocabularyRecall, .readingRecall:
+                // Vocabulary reading/recall remains a Learn source event;
+                // passage-level Read retains its original separate contract.
+                return mode == .learn && lesson.kind == "vocabulary"
+            case .listeningRecall:
+                return mode == .listen && lesson.kind == "vocabulary" &&
+                    item.audio != nil && item.referenceReview != "practice_only"
+            }
+        }
     }
 
     let id: UUID
@@ -110,12 +131,7 @@ struct NativePracticeJournal: Codable {
                   (event.mode != .listen ||
                     (item.audio != nil && item.referenceReview != "practice_only")),
                   (event.mode == .speak) == (event.outcome == .recorded),
-                  (event.evidence == nil ||
-                   (event.evidence == .matching && event.mode == .learn) ||
-                   (event.evidence == .dialogue && event.mode == .listen &&
-                    lesson.microDialogues?.contains(where: {
-                        $0.turns.last?.itemId == event.itemID
-                    }) == true)) else {
+                  (event.evidence?.isValid(mode: event.mode, lesson: lesson, item: item) ?? true) else {
                 throw NativePracticeJournalError.invalidSource
             }
         }
