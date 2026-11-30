@@ -34,11 +34,18 @@ def evaluate(rows, max_false_correction=0.1, minimum_per_label=20):
         raise ValueError("Invalid exploratory calibration policy")
     seen, speakers, lexical = set(), defaultdict(set), defaultdict(set)
     by_split = defaultdict(list)
+    stratum = None
     for row in rows:
         key, split = row["observation_id"], row["split"]
         if not isinstance(key, str) or not key.strip() or key in seen:
             raise ValueError("Invalid or duplicate observation")
         seen.add(key)
+        current = (row["model_revision"], row["phone_group"])
+        if any(not isinstance(v, str) or not v.strip() for v in current):
+            raise ValueError("Explicit model revision and phone group required")
+        if stratum is not None and current != stratum:
+            raise ValueError("Do not pool incompatible model or phone strata")
+        stratum = current
         if split not in ("development", "held_out"):
             raise ValueError("Invalid split")
         if row["human_label"] not in ("correct", "error"):
@@ -63,6 +70,8 @@ def evaluate(rows, max_false_correction=0.1, minimum_per_label=20):
         raise ValueError("Speaker or lexical leakage")
     dev, held = by_split["development"], by_split["held_out"]
     result = {"status": "RESEARCH_ONLY", "learner_grade": None,
+              "model_revision": stratum[0] if stratum else None,
+              "phone_group": stratum[1] if stratum else None,
               "threshold": None, "development": None, "held_out": None,
               "reason": "Insufficient independently labeled observations"}
     for part in (dev, held):
