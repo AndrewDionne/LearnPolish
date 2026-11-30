@@ -1,6 +1,10 @@
 name: PTP independent Polish recording research
 on:
-  pull_request:
+  # Push filters use actual changed paths, unlike PR synchronize's
+  # accumulated branch diff. Keep expensive experiments independent of
+  # unrelated native changes, and retain initial/reopened PR coverage.
+  push:
+    branches: ["**"]
     paths:
       - "v3/research/whistle_cross_recording.py"
       - "v3/research/test_whistle_cross_recording.py"
@@ -11,6 +15,48 @@ on:
       - "v3/research/draft_phonetic_targets.py"
       - "v3/research/test_draft_phonetic_targets.py"
       - ".github/workflows/ptp-cross-recording.yml"
+      - "v3/research/reference_smoke.py"
+      - "v3/research/ctc_alignment.py"
+      - "v3/research/ctc_sequence.py"
+      - "v3/research/contrast_evidence.py"
+      - "v3/research/dictionary_coverage.py"
+      - "v3/research/phoneme_probe.py"
+      - "v3/research/whistle_inference.py"
+      - "v3/research/whistle_tokenizer.py"
+      - "v3/research/posterior_reference.py"
+      - "v3/research/phonetic_targets.py"
+      - "docs/sets/**"
+      - "docs/static/**/*.mp3"
+      - "v2/content/**"
+      - "v2/frontend/scripts/prepare-content.mjs"
+      - "v2/frontend/scripts/pronunciation-segments.mjs"
+  pull_request:
+    types: [opened, reopened, ready_for_review]
+    paths:
+      - "v3/research/whistle_cross_recording.py"
+      - "v3/research/test_whistle_cross_recording.py"
+      - "v3/research/whistle_ctc_adapter.py"
+      - "v3/research/test_whistle_ctc_adapter.py"
+      - "v3/research/whistle_ctc_adapter_v2.py"
+      - "v3/research/test_whistle_ctc_adapter_v2.py"
+      - "v3/research/draft_phonetic_targets.py"
+      - "v3/research/test_draft_phonetic_targets.py"
+      - ".github/workflows/ptp-cross-recording.yml"
+      - "v3/research/reference_smoke.py"
+      - "v3/research/ctc_alignment.py"
+      - "v3/research/ctc_sequence.py"
+      - "v3/research/contrast_evidence.py"
+      - "v3/research/dictionary_coverage.py"
+      - "v3/research/phoneme_probe.py"
+      - "v3/research/whistle_inference.py"
+      - "v3/research/whistle_tokenizer.py"
+      - "v3/research/posterior_reference.py"
+      - "v3/research/phonetic_targets.py"
+      - "docs/sets/**"
+      - "docs/static/**/*.mp3"
+      - "v2/content/**"
+      - "v2/frontend/scripts/prepare-content.mjs"
+      - "v2/frontend/scripts/pronunciation-segments.mjs"
   workflow_dispatch:
 permissions:
   contents: read
