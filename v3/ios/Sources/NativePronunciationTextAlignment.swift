@@ -12,18 +12,41 @@ enum NativePronunciationTextAlignment {
         return normalized.filter { $0.isLetter || $0.isNumber }.map { $0 }
     }
 
+    // Normalize only standalone cardinal numbers from the existing 1–20
+    // lesson. This addresses ASR orthography, not acoustic pronunciation.
+    private static let cardinalWords = [
+        "jeden", "dwa", "trzy", "cztery", "pięć", "sześć", "siedem", "osiem",
+        "dziewięć", "dziesięć", "jedenaście", "dwanaście", "trzynaście",
+        "czternaście", "piętnaście", "szesnaście", "siedemnaście",
+        "osiemnaście", "dziewiętnaście", "dwadzieścia"
+    ]
+
+    private static func recognizedText(_ text: String, for reference: String) -> String {
+        let target = reference.precomposedStringWithCanonicalMapping
+            .lowercased(with: polishLocale).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard cardinalWords.contains(target) else { return text }
+        var spoken = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Accept at most one terminal ASR punctuation mark. Never concatenate
+        // separated digits or remove decimal points, currency or signs.
+        if let last = spoken.last, ".!?".contains(last) { spoken.removeLast() }
+        guard let n = Int(spoken), (1...cardinalWords.count).contains(n),
+              spoken == String(n) else { return text }
+        return cardinalWords[n-1]
+    }
+
     static func assess(reference: String, recognized: String,
                        sourceSegments: [String]?) -> NativeSpeechFeedback {
         let segments: [String]
         if let sourceSegments, !sourceSegments.isEmpty,
-           sourceSegments.joined() == reference, sourceSegments.count <= 32 {
+           sourceSegments.allSatisfy({ !$0.isEmpty }),
+           sourceSegments.joined().utf8.elementsEqual(reference.utf8), sourceSegments.count <= 32 {
             segments = sourceSegments
         } else {
             // Original words only when there are no authored boundaries:
             // never manufacture phoneme/syllable boundaries to show a score.
             segments = splitWordsPreservingWhitespace(reference)
         }
-        let expected = comparable(reference), heard = comparable(recognized)
+        let expected = comparable(reference), heard = comparable(recognizedText(recognized, for: reference))
         guard !expected.isEmpty, !heard.isEmpty else {
             return .inconclusive("Speech was not recognized clearly. Try another recording.")
         }
