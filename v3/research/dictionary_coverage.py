@@ -20,7 +20,7 @@ def words(text):
     return re.findall(r"[^\W\d_]+", normalize(text), flags=re.UNICODE)
 
 
-def dictionary(text):
+def dictionary(text, *, upstream_mfa=False):
     entries = defaultdict(set)
     for number, line in enumerate(text.splitlines(), 1):
         if not line.strip() or line.lstrip().startswith("#"):
@@ -30,8 +30,14 @@ def dictionary(text):
             raise ValueError(f"Dictionary line {number}: expected word TAB phones (convert weighted format explicitly)")
         word, phones = columns
         tokens = tuple(phones.split())
-        if words(word) != [normalize(word)] or not tokens:
-            raise ValueError(f"Dictionary line {number}: invalid word or empty phones")
+        if not tokens:
+            raise ValueError(f"Dictionary line {number}: empty phones")
+        if words(word) != [normalize(word)]:
+            # MFA dictionaries include nonlexical markers, numeric and compound
+            # entries. They are outside this lexical audit, not guessed targets.
+            if upstream_mfa and word.strip():
+                continue
+            raise ValueError(f"Dictionary line {number}: invalid word")
         entries[normalize(word)].add(tokens)
     if not entries:
         raise ValueError("Empty dictionary")
