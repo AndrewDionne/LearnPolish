@@ -1,0 +1,138 @@
+import Foundation
+
+/// A separate test surface after learning, never a new prerequisite or
+/// replacement for the source-led first-contact sequence.
+enum NativeFocusedAssessmentKind: String, CaseIterable, Identifiable {
+    case vocabulary, reading, listening, pronunciation
+
+    var id: String { rawValue }
+    var title: String { rawValue.capitalized }
+    var symbol: String {
+        switch self {
+        case .vocabulary: return "rectangle.stack"
+        case .reading: return "text.book.closed"
+        case .listening: return "headphones"
+        case .pronunciation: return "mic"
+        }
+    }
+    var instruction: String {
+        switch self {
+        case .vocabulary: return "Choose the Polish word"
+        case .reading: return "Choose the English meaning"
+        case .listening: return "Listen and choose the meaning"
+        case .pronunciation: return "Say the Polish without a reference or guide"
+        }
+    }
+    var mode: PracticeMode {
+        switch self {
+        case .vocabulary, .reading: return .learn
+        case .listening: return .listen
+        case .pronunciation: return .speak
+        }
+    }
+    var evidence: NativePracticeEvent.Evidence? {
+        switch self {
+        case .vocabulary: return .vocabularyRecall
+        case .reading: return .readingRecall
+        case .listening: return .listeningRecall
+        case .pronunciation: return nil
+        }
+    }
+}
+
+struct NativeFocusedAssessmentCard: Identifiable {
+    let item: LessonItem
+    let kind: NativeFocusedAssessmentKind
+    let options: [String]
+
+    var id: String { item.id }
+    var correctOption: String? {
+        switch kind {
+        case .vocabulary: return item.polish
+        case .reading, .listening: return item.english
+        case .pronunciation: return nil
+        }
+    }
+    var prompt: String? {
+        switch kind {
+        case .vocabulary: return item.english
+        case .reading, .pronunciation: return item.polish
+        case .listening: return nil
+        }
+    }
+}
+
+/// Frozen, bounded queue. All questions and all distractors come exclusively
+/// from original vocabulary items with a saved introduction attempt.
+enum NativeFocusedAssessmentQueue {
+    static let batchLimit = 8
+
+    private static func normalized(_ value: String) -> String {
+        value.precomposedStringWithCanonicalMapping
+            .lowercased(with: Locale(identifier: "pl_PL"))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func snapshot(kind: NativeFocusedAssessmentKind,
+                         lessons: [Lesson], records: [String: PracticeRecord],
+                         limit: Int = batchLimit) -> [NativeFocusedAssessmentCard] {
+        guard limit > 0 else { return [] }
+        var sourceIDs = Set<String>()
+        let known = lessons.filter { $0.kind == "vocabulary" }.flatMap(\.items).filter {
+            NativeExercisePlan.introduced($0, records: records) &&
+            !$0.polish.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+            !$0.english.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+            $0.referenceReview != "practice_only" &&
+            sourceIDs.insert($0.id).inserted
+        }
+        // A choice question must not mark a second legitimate translation
+        // wrong. Exclude ambiguous mappings rather than invent synonyms.
+        var meanings = [String: Set<String>]()
+        var spellings = [String: Set<String>]()
+        for item in known {
+            let p = normalized(item.polish), e = normalized(item.english)
+            meanings[p, default: []].insert(e)
+            spellings[e, default: []].insert(p)
+        }
+        var pairs = Set<String>()
+        let eligible = known.filter { item in
+            let p = normalized(item.polish), e = normalized(item.english)
+            if kind == .pronunciation {
+                return item.audio != nil && pairs.insert(p).inserted
+            }
+            guard meanings[p]?.count == 1, spellings[e]?.count == 1 else { return false }
+            return pairs.insert(p).inserted
+        }
+        let candidates = eligible.enumerated().filter {
+            kind != .listening || $0.element.audio != nil
+        }.sorted { a, b in
+            let ar = records[kind.mode.rawValue + ":" + a.element.id]
+            let br = records[kind.mode.rawValue + ":" + b.element.id]
+            let ac = ar?.objectiveCorrect ?? 0, bc = br?.objectiveCorrect ?? 0
+            let aa = ar?.objectiveAttempts ?? 0, ba = br?.objectiveAttempts ?? 0
+            let am = ac < aa, bm = bc < ba
+            if am != bm { return am }
+            let at = ar?.lastAttempt ?? .distantPast, bt = br?.lastAttempt ?? .distantPast
+            return at == bt ? a.offset < b.offset : at < bt
+        }
+        var cards = [NativeFocusedAssessmentCard]()
+        for entry in candidates {
+            let item = entry.element
+            if kind == .pronunciation {
+                cards.append(.init(item: item, kind: kind, options: []))
+            } else {
+                let alternatives = eligible.filter { $0.id != item.id }
+                guard alternatives.count >= 2 else { continue }
+                let offset = entry.offset % alternatives.count
+                let rotated = Array(alternatives[offset...]) + Array(alternatives[..<offset])
+                let display: (LessonItem) -> String = { kind == .vocabulary ? $0.polish : $0.english }
+                var options = rotated.prefix(2).map(display)
+                options.insert(display(item), at: entry.offset % 3)
+                guard Set(options.map(normalized)).count == 3 else { continue }
+                cards.append(.init(item: item, kind: kind, options: options))
+            }
+            if cards.count >= min(limit, batchLimit) { break }
+        }
+        return cards
+    }
+}
