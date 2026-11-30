@@ -10,6 +10,7 @@ on:
       - "v3/research/whistle_reference_retrieval.py"
       - "v3/research/test_posterior_reference.py"
       - "v3/research/whistle_release.py"
+      - "v3/research/whistle_multilingual.py"
       - "v3/research/test_whistle_inference.py"
   workflow_dispatch:
 permissions:
@@ -23,7 +24,7 @@ jobs:
   portability:
     if: github.repository == 'AndrewDionne/LearnPolish' && github.event.repository.private == false
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
       HF_HUB_DISABLE_TELEMETRY: "1"
       HF_HUB_DISABLE_IMPLICIT_TOKEN: "1"
@@ -107,3 +108,21 @@ jobs:
           python -m unittest discover -s v3/research -p 'test_posterior_reference.py' -v
           python v3/research/whistle_reference_retrieval.py --model-dir "$RUNNER_TEMP/whistle" --cat-source "$RUNNER_TEMP/cat-encoder" --manifest v2/frontend/public/generated/lessons.json | tee "$RUNNER_TEMP/retrieval.json"
           cat "$RUNNER_TEMP/retrieval.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Fetch original paired multilingual checkpoint and dictionary
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/whistle-multi"
+          REV=83add32935aeefac3a5fed910283e975fe946116
+          for f in config.json best-3.pt tokenizer_mul10.tknz; do
+            curl --fail --location --retry 1 --max-time 300 "https://huggingface.co/THU-SPMI/whistle-small/resolve/$REV/$f" -o "$RUNNER_TEMP/whistle-multi/$f"
+          done
+          curl --fail --location --retry 2 --max-time 120 "https://raw.githubusercontent.com/MontrealCorpusTools/mfa-models/9cbc4c96af41b8a0acbd98eb75888839af9f1e17/dictionary/polish/mfa/polish_mfa.dict" -o "$RUNNER_TEMP/polish.tsv"
+          echo "dd733a494f686d4902eeea53ddc8660e0059c2962987e3095982911f13a44068  $RUNNER_TEMP/polish.tsv" | sha256sum -c -
+      - name: Compare original paired multilingual model on Polish reference cohort
+        env:
+          HF_HUB_OFFLINE: "1"
+          TRANSFORMERS_OFFLINE: "1"
+        run: |
+          set -euo pipefail
+          python v3/research/whistle_multilingual.py --model-dir "$RUNNER_TEMP/whistle-multi" --cat-source "$RUNNER_TEMP/cat-encoder" --dictionary "$RUNNER_TEMP/polish.tsv" --manifest v2/frontend/public/generated/lessons.json | tee "$RUNNER_TEMP/whistle-multi.jsonl"
+          cat "$RUNNER_TEMP/whistle-multi.jsonl" >> "$GITHUB_STEP_SUMMARY"
