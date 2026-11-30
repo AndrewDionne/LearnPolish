@@ -185,6 +185,7 @@ enum AudioFiles {
     func discard() {
         playbackGeneration = UUID()
         recordingStopUptime = nil
+        preparedPCM = nil
         takeGeneration = UUID()
         qualityTask?.cancel()
         qualityTask = nil
