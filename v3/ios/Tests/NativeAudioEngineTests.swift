@@ -59,13 +59,14 @@ import XCTest
     }
 
     func testAudioPreparationIsAsynchronousInsteadOfBlockingTapHandler() async throws {
-        let entered = expectation(description: "Background setup started")
         let completed = expectation(description: "Background setup finished")
         let gate = DispatchSemaphore(value: 0)
         let engine = NativeAudioEngine(sessionSetup: { _ in
             XCTAssertFalse(Thread.isMainThread)
-            entered.fulfill()
-            _ = gate.wait(timeout: .now() + 5)
+            // Main can only signal after play has returned. A synchronous
+            // implementation fails here rather than hanging the simulator.
+            XCTAssertEqual(gate.wait(timeout: .now() + 15), .success,
+                           "Audio setup blocked the calling main actor")
             throw NSError(domain: "SimulatedUnavailableAudioHardware", code: 50)
         })
         let file = FileManager.default.temporaryDirectory
@@ -76,9 +77,8 @@ import XCTest
             XCTAssertFalse(success)
             completed.fulfill()
         }
-        await fulfillment(of: [entered], timeout: 5)
         gate.signal()
-        await fulfillment(of: [completed], timeout: 5)
+        await fulfillment(of: [completed], timeout: 20)
         engine.discard(file: file)
     }
 }
