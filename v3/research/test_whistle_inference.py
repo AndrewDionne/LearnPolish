@@ -25,6 +25,17 @@ class TokenizerTests(unittest.TestCase):
         self.assertIsNone(target_ids("tak unknown", result))
         self.assertIsNone(target_ids("???", result))
 
+    def test_multilingual_tokenizer_never_accepted_for_polish_default(self):
+        s = state()
+        s["units"].update({f"p{i}":i for i in range(37,75)})
+        with self.assertRaises(ValueError):
+            recover(pickle.dumps(s))
+        self.assertEqual(len(recover(pickle.dumps(s), expected_classes=75)["units"]),75)
+        with self.assertRaises(ValueError):
+            recover(pickle.dumps(s), expected_classes=38)
+        with self.assertRaises(ValueError):
+            recover(pickle.dumps(state()), expected_classes=75)
+
     def test_reject_wrong_blank_or_duplicate_classes(self):
         for mode in ("blank", "duplicate", "bad_id"):
             s = state()
