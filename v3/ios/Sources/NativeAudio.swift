@@ -27,6 +27,7 @@ enum AudioFiles {
     @Published private(set) var usableRecording = false
     @Published private(set) var takeGeneration = UUID()
     @Published var message: String?
+    private(set) var recordingStopUptime: TimeInterval?
 
     var recordingURL: URL? {
         hasRecording && usableRecording && !isRecording && !isStarting ? takeURL : nil
@@ -93,6 +94,7 @@ enum AudioFiles {
         message = nil
         qualityTask?.cancel()
         qualityTask = nil
+        recordingStopUptime = nil
         takeGeneration = UUID()
         let expected = takeGeneration
         engine.discard(file: takeURL)
@@ -123,6 +125,7 @@ enum AudioFiles {
 
     func stopRecording() {
         guard isRecording else { return }
+        recordingStopUptime = ProcessInfo.processInfo.systemUptime
         isRecording = false
         let expected = takeGeneration
         engine.stopRecording(file: takeURL) { [weak self] success in
@@ -132,6 +135,10 @@ enum AudioFiles {
     }
 
     private func recordingFinished(_ success: Bool) {
+        // Automatic-stop callback is the earliest observable timestamp here.
+        if recordingStopUptime == nil {
+            recordingStopUptime = ProcessInfo.processInfo.systemUptime
+        }
         isStarting = false
         isRecording = false
         hasRecording = success
@@ -167,6 +174,7 @@ enum AudioFiles {
 
     func discard() {
         playbackGeneration = UUID()
+        recordingStopUptime = nil
         takeGeneration = UUID()
         qualityTask?.cancel()
         qualityTask = nil
