@@ -194,29 +194,46 @@ struct LocalProgressBackup: Identifiable {
         progress.unitID = unit.id
         progress.stepIndex = stepIndex
         progress.itemID = itemID
-        profile.tourist = progress
-        save()
+        _ = persistTouristProgress(progress)
+    }
+
+    // Cursor/completion changes have their own atomic write. On failure,
+    // the last committed profile stays authoritative, including its cursor.
+    private func persistTouristProgress(_ progress: LocalTouristProgress) -> Bool {
+        guard canSave else { return false }
+        var candidate = profile
+        candidate.tourist = progress
+        do {
+            try persist(candidate)
+            profile = candidate
+            saveError = nil
+            return true
+        } catch {
+            saveError = "Scenario progress could not be saved. Please try again."
+            return false
+        }
     }
 
     // Only actual self-rated / answered / successfully recorded attempts count.
     // Navigation, playback, previews and skipping do not earn duplicate XP.
+    @discardableResult
     func recordTouristAttempt(unit: TouristUnit, stepIndex: Int,
-                              itemID: String, understood: Bool?) {
+                              itemID: String, understood: Bool?) -> Bool {
         guard let confirmed = touristUnits.first(where: { $0.id == unit.id }),
               confirmed.steps.indices.contains(stepIndex),
               let item = originalTouristItem(itemID, unit: confirmed, stepIndex: stepIndex) else {
-            return
+            return false
         }
         let mode = confirmed.steps[stepIndex].mode
-        guard recordAttempt(item: item, mode: mode, understood: understood) else { return }
         var progress = touristProgress
         let key = LocalTouristProgress.key(unitID: unit.id, stepIndex: stepIndex)
         progress.attemptedByStep[key, default: []].insert(itemID)
         progress.unitID = unit.id
         progress.stepIndex = stepIndex
         progress.itemID = itemID
-        profile.tourist = progress
-        save()
+        // Persist scenario cursor, original attempt, journal and XP together.
+        return recordAttempt(item: item, mode: mode, understood: understood,
+                             evidence: nil, tourist: progress)
     }
 
     // A skipped or partly answered step is NOT silently certified complete.
@@ -249,9 +266,7 @@ struct LocalProgressBackup: Identifiable {
             progress.stepIndex = stepIndex
             progress.itemID = step.items.first(where: { !attempted.contains($0.id) })?.id
         }
-        profile.tourist = progress
-        save()
-        return complete
+        return persistTouristProgress(progress) && complete
     }
 
     var course: [Lesson] { coreJourney?.ordered ?? [] }
@@ -473,7 +488,14 @@ struct LocalProgressBackup: Identifiable {
     @discardableResult
     func recordAttempt(item: LessonItem, mode: PracticeMode, understood: Bool?,
                        evidence: NativePracticeEvent.Evidence? = nil) -> Bool {
-        guard canSave, let owner = lessons.first(where: { lesson in
+        recordAttempt(item: item, mode: mode, understood: understood,
+                      evidence: evidence, tourist: nil)
+    }
+
+    private func recordAttempt(item: LessonItem, mode: PracticeMode, understood: Bool?,
+                               evidence: NativePracticeEvent.Evidence?,
+                               tourist: LocalTouristProgress?) -> Bool {
+        guard canSave, (mode == .speak) == (understood == nil), let owner = lessons.first(where: { lesson in
             lesson.items.contains(where: { $0.id == item.id })
         }), let original = owner.items.first(where: { $0.id == item.id }),
         original.polish == item.polish, original.english == item.english,
@@ -541,6 +563,7 @@ struct LocalProgressBackup: Identifiable {
         }
         next.records[key] = record
         next.practiceJournal = journal
+        if let tourist { next.tourist = tourist }
         // The same atomic profile snapshot includes XP, review and the event.
         // Local daily dedup remains unchanged; family XP remains independent.
         var map = next.expedition ?? LocalExpedition()
