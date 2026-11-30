@@ -12,7 +12,9 @@ permissions:
   contents: read
 concurrency:
   group: ptp-whistle-${{ github.ref }}
-  cancel-in-progress: true
+  # Preserve a running real-data experiment while newer commits accumulate.
+  # GitHub keeps only the latest queued run in this concurrency group.
+  cancel-in-progress: false
 jobs:
   portability:
     if: github.repository == 'AndrewDionne/LearnPolish' && github.event.repository.private == false
