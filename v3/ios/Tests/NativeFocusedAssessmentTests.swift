@@ -76,7 +76,16 @@ import XCTest
         let learner = LocalLearningStore(storageURL: path)
         let lesson = try XCTUnwrap(learner.lessons.first { $0.id == "numbers_1-20" })
         let item = try XCTUnwrap(lesson.items.first { $0.audio != nil && $0.referenceReview != "practice_only" })
+        // A test is not a first-contact learning event, even if a caller bypasses the menu.
+        XCTAssertFalse(learner.recordAttempt(item: item, mode: .learn, understood: true, evidence: .vocabularyRecall))
+        XCTAssertFalse(learner.recordAttempt(item: item, mode: .learn, understood: true, evidence: .readingRecall))
+        XCTAssertFalse(learner.recordAttempt(item: item, mode: .listen, understood: true, evidence: .listeningRecall))
         XCTAssertTrue(learner.recordAttempt(item: item, mode: .speak, understood: nil))
+        let altered = LessonItem(id: item.id, polish: item.polish, english: "Altered meaning",
+            pronunciation: item.pronunciation, audio: item.audio, soundGroupId: item.soundGroupId,
+            soundFocus: item.soundFocus, referenceReview: item.referenceReview,
+            comprehension: item.comprehension, pronunciationSegments: item.pronunciationSegments)
+        XCTAssertFalse(learner.recordAttempt(item: altered, mode: .learn, understood: true, evidence: .readingRecall))
         XCTAssertTrue(learner.recordAttempt(item: item, mode: .learn, understood: true, evidence: .vocabularyRecall))
         XCTAssertTrue(learner.recordAttempt(item: item, mode: .learn, understood: false, evidence: .readingRecall))
         XCTAssertTrue(learner.recordAttempt(item: item, mode: .listen, understood: true, evidence: .listeningRecall))
@@ -105,5 +114,30 @@ import XCTest
             lessons: [lesson], records: introduced(Array(lesson.items.prefix(5))),
             events: journal.events)
         XCTAssertEqual(prioritized.first?.id, item.id)
+    }
+    func testLatestOutcomeRecoversWithoutErasingHistoricalAccuracy() throws {
+        let lesson = try vocabulary()
+        let known = Array(lesson.items.prefix(5))
+        let target = try XCTUnwrap(known.first)
+        let actor = UUID()
+        let now = Date()
+        // Same encoded second, reversed input order. Actor sequence preserves
+        // the actual correct retest after the initial wrong answer.
+        let wrong = NativePracticeEvent(id: UUID(), actorID: actor, itemID: target.id,
+            mode: .learn, at: now, outcome: .needsPractice, actorSequence: 1, evidence: .readingRecall)
+        let recovered = NativePracticeEvent(id: UUID(), actorID: actor, itemID: target.id,
+            mode: .learn, at: now, outcome: .understood, actorSequence: 2, evidence: .readingRecall)
+        let history = [recovered, wrong]
+        let summary = try XCTUnwrap(NativeFocusedAssessmentSummary.results(kind: .reading, events: history))
+        XCTAssertEqual(summary.answered, 2)
+        XCTAssertEqual(summary.correct, 1)
+        XCTAssertEqual(summary.latestCorrect, true)
+        let missed = NativeFocusedAssessmentQueue.snapshot(kind: .reading, lessons: [lesson],
+            records: introduced(known), events: [wrong])
+        XCTAssertEqual(missed.first?.id, target.id)
+        let next = NativeFocusedAssessmentQueue.snapshot(kind: .reading, lessons: [lesson],
+            records: introduced(known), events: history)
+        XCTAssertNotEqual(next.first?.id, target.id)
+        XCTAssertNil(NativeFocusedAssessmentSummary.results(kind: .vocabulary, events: history))
     }
 }
