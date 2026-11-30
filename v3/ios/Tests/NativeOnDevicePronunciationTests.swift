@@ -70,6 +70,37 @@ final class NativeOnDevicePronunciationTests: XCTestCase {
         XCTAssertEqual(parts.map(\.polish), ["Tak"])
     }
 
+    func testAmbiguousRepeatedSyllableDoesNotAssignArbitraryCorrection() {
+        let result = NativePronunciationTextAlignment.assess(
+            reference: "mama", recognized: "ma", sourceSegments: ["ma","ma"])
+        guard case .onDeviceRecognition(let score, let parts) = result else {
+            return XCTFail("Overall recognition match remains available")
+        }
+        XCTAssertEqual(score, 50)
+        XCTAssertEqual(parts.map(\.hint), [.uncertain,.uncertain])
+        XCTAssertEqual(parts.map(\.polish), ["ma","ma"])
+    }
+
+    func testAmbiguousLetterAlignmentWithinOneSegmentRemainsDefinite() {
+        let result = NativePronunciationTextAlignment.assess(
+            reference: "mama", recognized: "ma", sourceSegments: ["mama"])
+        guard case .onDeviceRecognition(let score, let parts) = result else {
+            return XCTFail("Expected bounded recognition match")
+        }
+        XCTAssertEqual(score,50)
+        XCTAssertEqual(parts.map(\.hint), [.review])
+    }
+
+    func testUnambiguousMatchAndMismatchKeepTheirOriginalColours() {
+        let result = NativePronunciationTextAlignment.assess(
+            reference: "tak nie", recognized: "tak abc", sourceSegments: ["tak"," ","nie"])
+        guard case .onDeviceRecognition(let score, let parts) = result else {
+            return XCTFail("Expected bounded recognition match")
+        }
+        XCTAssertEqual(score,50)
+        XCTAssertEqual(parts.map(\.hint), [.close,.uncertain,.focus])
+    }
+
     func testMissingAuthoredSegmentsShowOnlyOriginalWords() {
         let result = NativePronunciationTextAlignment.assess(
             reference: "Dzień dobry", recognized: "dzień dobry",
