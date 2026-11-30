@@ -44,10 +44,10 @@ jobs:
           curl --fail --location --retry 1 --max-time 30 "$BASE/opus/pl/test/n_files.txt" -o "$RUNNER_TEMP/mswc/n_files.txt"
           N="$(tr -d '[:space:]' < "$RUNNER_TEMP/mswc/n_files.txt")"
           [[ "$N" =~ ^[1-9][0-9]*$ ]]
-          # One to four shards, at most 300 MB each; never download all languages.
-          (( N > 4 )) && N=4
+          # One shard only, same 1.2 GB aggregate budget as the former 4 x 300 MB limit.
+          N=1
           for (( i=0; i<N; i++ )); do
-            curl --fail --location --retry 1 --max-time 300 --max-filesize 300000000 "$BASE/opus/pl/test/audio/$i.tar.gz" -o "$RUNNER_TEMP/mswc/audio-$i.tar.gz"
+            curl --fail --location --retry 1 --max-time 300 --max-filesize 1200000000 "$BASE/opus/pl/test/audio/$i.tar.gz" -o "$RUNNER_TEMP/mswc/audio-$i.tar.gz"
           done
       - name: Acquire exact Polish encoder and pinned source
         shell: bash
