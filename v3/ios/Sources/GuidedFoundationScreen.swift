@@ -50,6 +50,7 @@ struct GuidedPracticeScreen: View {
     let step: GuidedFoundationStep
 
     @EnvironmentObject private var learner: LocalLearningStore
+    @EnvironmentObject private var reviewer: NativeOnDevicePronunciation
     @StateObject private var audio = NativeAudio()
     @State private var itemIndex = 0
     @State private var phase: GuidedExercisePhase = .introduce
@@ -274,6 +275,7 @@ struct GuidedPracticeScreen: View {
                     .buttonStyle(.borderedProminent).tint(.red)
                 } else {
                     Button {
+                        if let source, source.referenceReview != "practice_only" { reviewer.prewarmForPractice() }
                         audio.requestRecord()
                     } label: {
                         Label(audio.hasRecording ? "Record again" : "Record", systemImage: "mic")
