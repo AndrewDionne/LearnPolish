@@ -30,6 +30,7 @@ actor NativeAcousticEncoder {
     static let sourceRevision = "1b77bc21f7a5faac5e47f6bc4445f23ebf0e0633"
     static let weightsSHA256 = "dbfbdfa7c15cae04acd9151da7ddee28774c0578a54f4c0cf35989b46e16e2a8"
     static let classes = 37
+    static let frontendID = "raw_fbank_research_only"
 
     private let model: MLModel
 
@@ -88,6 +89,45 @@ actor NativeAcousticEncoder {
         return NativeAcousticFrameEvidence(logProbabilities: matrix,
             frontendMilliseconds: (prepared - start) * 1000,
             inferenceMilliseconds: (inferred - prepared) * 1000)
+    }
+
+    /// Research-only reference preparation. The caller may retain the
+    /// compact representation of original reference audio in memory, not
+    /// learner audio or class vectors. No implicit network/cache/persistence.
+    func prepareReference(pcm16: [Int16]) throws -> NativePosteriorReference {
+        let evidence = try evaluate(pcm16: pcm16)
+        guard let reference = NativePosteriorReference(modelRevision: Self.revision,
+            frontendID: Self.frontendID, logProbabilities: evidence.logProbabilities),
+            reference.speechFrameCount > 0 else {
+            throw NativeAcousticEncoderError.incompatibleOutput
+        }
+        return reference
+    }
+
+    struct ReferenceComparison: Sendable {
+        let distance: Double?
+        let frontendMilliseconds: Double
+        let inferenceMilliseconds: Double
+        let comparisonMilliseconds: Double
+    }
+
+    /// Does not expose a learned score; an absent/mismatched reference or
+    /// all-blank take remains ungraded. The take vectors are not retained.
+    func compare(pcm16: [Int16], with reference: NativePosteriorReference) throws -> ReferenceComparison {
+        guard reference.modelRevision == Self.revision,
+              reference.frontendID == Self.frontendID,
+              reference.classCount == Self.classes, reference.blank == 0 else {
+            throw NativeAcousticEncoderError.incompatibleModel
+        }
+        let evidence = try evaluate(pcm16: pcm16)
+        let started = ProcessInfo.processInfo.systemUptime
+        let take = NativePosteriorReference(modelRevision: Self.revision,
+            frontendID: Self.frontendID, logProbabilities: evidence.logProbabilities)
+        let distance = take?.distance(to: reference)
+        try Task.checkCancellation()
+        return .init(distance: distance, frontendMilliseconds: evidence.frontendMilliseconds,
+                     inferenceMilliseconds: evidence.inferenceMilliseconds,
+                     comparisonMilliseconds: (ProcessInfo.processInfo.systemUptime-started)*1000)
     }
 
     /// Multiarray subscripting respects non-contiguous strides. No assumption
