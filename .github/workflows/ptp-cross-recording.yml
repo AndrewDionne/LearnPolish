@@ -1,37 +1,6 @@
 name: PTP independent Polish recording research
 on:
-  # Push filters use actual changed paths, unlike PR synchronize's
-  # accumulated branch diff. Keep expensive experiments independent of
-  # unrelated native changes, and retain initial/reopened PR coverage.
-  push:
-    branches: ["**"]
-    paths:
-      - "v3/research/whistle_cross_recording.py"
-      - "v3/research/test_whistle_cross_recording.py"
-      - "v3/research/whistle_ctc_adapter.py"
-      - "v3/research/test_whistle_ctc_adapter.py"
-      - "v3/research/whistle_ctc_adapter_v2.py"
-      - "v3/research/test_whistle_ctc_adapter_v2.py"
-      - "v3/research/draft_phonetic_targets.py"
-      - "v3/research/test_draft_phonetic_targets.py"
-      - ".github/workflows/ptp-cross-recording.yml"
-      - "v3/research/reference_smoke.py"
-      - "v3/research/ctc_alignment.py"
-      - "v3/research/ctc_sequence.py"
-      - "v3/research/contrast_evidence.py"
-      - "v3/research/dictionary_coverage.py"
-      - "v3/research/phoneme_probe.py"
-      - "v3/research/whistle_inference.py"
-      - "v3/research/whistle_tokenizer.py"
-      - "v3/research/posterior_reference.py"
-      - "v3/research/phonetic_targets.py"
-      - "docs/sets/**"
-      - "docs/static/**/*.mp3"
-      - "v2/content/**"
-      - "v2/frontend/scripts/prepare-content.mjs"
-      - "v2/frontend/scripts/pronunciation-segments.mjs"
   pull_request:
-    types: [opened, reopened, ready_for_review]
     paths:
       - "v3/research/whistle_cross_recording.py"
       - "v3/research/test_whistle_cross_recording.py"
@@ -57,15 +26,62 @@ on:
       - "v2/content/**"
       - "v2/frontend/scripts/prepare-content.mjs"
       - "v2/frontend/scripts/pronunciation-segments.mjs"
+      - "v3/research/research_scope.sh"
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: ptp-cross-recording-${{ github.ref }}
-  cancel-in-progress: false
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.changed.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check actual PR update dependencies (fail open)
+        id: changed
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_ACTION: ${{ github.event.action }}
+          BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          bash v3/research/research_scope.sh \
+            'v3/research/whistle_cross_recording.py' \
+            'v3/research/test_whistle_cross_recording.py' \
+            'v3/research/whistle_ctc_adapter.py' \
+            'v3/research/test_whistle_ctc_adapter.py' \
+            'v3/research/whistle_ctc_adapter_v2.py' \
+            'v3/research/test_whistle_ctc_adapter_v2.py' \
+            'v3/research/draft_phonetic_targets.py' \
+            'v3/research/test_draft_phonetic_targets.py' \
+            '.github/workflows/ptp-cross-recording.yml' \
+            'v3/research/reference_smoke.py' \
+            'v3/research/ctc_alignment.py' \
+            'v3/research/ctc_sequence.py' \
+            'v3/research/contrast_evidence.py' \
+            'v3/research/dictionary_coverage.py' \
+            'v3/research/phoneme_probe.py' \
+            'v3/research/whistle_inference.py' \
+            'v3/research/whistle_tokenizer.py' \
+            'v3/research/posterior_reference.py' \
+            'v3/research/phonetic_targets.py' \
+            'docs/sets/**' \
+            'docs/static/**/*.mp3' \
+            'v2/content/**' \
+            'v2/frontend/scripts/prepare-content.mjs' \
+            'v2/frontend/scripts/pronunciation-segments.mjs' \
+            'v3/research/research_scope.sh'
   cross-recording:
-    if: github.repository == 'AndrewDionne/LearnPolish' && github.event.repository.private == false
+    needs: scope
+    concurrency:
+      group: ptp-cross-recording-${{ github.ref }}
+      cancel-in-progress: false
+    if: needs.scope.outputs.run == 'true' && github.repository == 'AndrewDionne/LearnPolish' && github.event.repository.private == false
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
