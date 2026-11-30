@@ -62,6 +62,45 @@ struct NativeFocusedAssessmentCard: Identifiable {
     }
 }
 
+/// Skill-specific results are projected exclusively from explicit focused-test
+/// evidence. Older matching, dialogue and self-rated attempts cannot become
+/// focused test results. Pronunciation recognition is not an acoustic grade.
+struct NativeFocusedAssessmentSummary: Equatable {
+    var answered = 0
+    var correct = 0
+    var lastAttempt: Date?
+
+    static func results(kind: NativeFocusedAssessmentKind,
+                        events: [NativePracticeEvent]) -> Self? {
+        let items = byItem(kind: kind, events: events)
+        guard !items.isEmpty else { return nil }
+        var result = Self()
+        for item in items.values {
+            result.answered += item.answered
+            result.correct += item.correct
+            if let at = item.lastAttempt {
+                result.lastAttempt = max(result.lastAttempt ?? at, at)
+            }
+        }
+        return result
+    }
+
+    static func byItem(kind: NativeFocusedAssessmentKind,
+                       events: [NativePracticeEvent]) -> [String: Self] {
+        guard let evidence = kind.evidence else { return [:] }
+        var result: [String: Self] = [:]
+        for event in events where event.evidence == evidence && event.mode == kind.mode {
+            guard event.outcome == .understood || event.outcome == .needsPractice else { continue }
+            var item = result[event.itemID] ?? Self()
+            item.answered += 1
+            if event.outcome == .understood { item.correct += 1 }
+            item.lastAttempt = max(item.lastAttempt ?? event.at, event.at)
+            result[event.itemID] = item
+        }
+        return result
+    }
+}
+
 /// Frozen, bounded queue. All questions and all distractors come exclusively
 /// from original vocabulary items with a saved introduction attempt.
 enum NativeFocusedAssessmentQueue {
@@ -75,7 +114,8 @@ enum NativeFocusedAssessmentQueue {
 
     static func snapshot(kind: NativeFocusedAssessmentKind,
                          lessons: [Lesson], records: [String: PracticeRecord],
-                         limit: Int = batchLimit) -> [NativeFocusedAssessmentCard] {
+                         limit: Int = batchLimit,
+                         events: [NativePracticeEvent] = []) -> [NativeFocusedAssessmentCard] {
         guard limit > 0 else { return [] }
         var sourceIDs = Set<String>()
         let known = lessons.filter { $0.kind == "vocabulary" }.flatMap(\.items).filter {
@@ -103,16 +143,18 @@ enum NativeFocusedAssessmentQueue {
             guard meanings[p]?.count == 1, spellings[e]?.count == 1 else { return false }
             return pairs.insert(p).inserted
         }
+        let history = NativeFocusedAssessmentSummary.byItem(kind: kind, events: events)
         let candidates = eligible.enumerated().filter {
             kind != .listening || $0.element.audio != nil
         }.sorted { a, b in
             let ar = records[kind.mode.rawValue + ":" + a.element.id]
             let br = records[kind.mode.rawValue + ":" + b.element.id]
-            let ac = ar?.objectiveCorrect ?? 0, bc = br?.objectiveCorrect ?? 0
-            let aa = ar?.objectiveAttempts ?? 0, ba = br?.objectiveAttempts ?? 0
-            let am = ac < aa, bm = bc < ba
+            let ah = history[a.element.id], bh = history[b.element.id]
+            let am = (ah?.correct ?? 0) < (ah?.answered ?? 0)
+            let bm = (bh?.correct ?? 0) < (bh?.answered ?? 0)
             if am != bm { return am }
-            let at = ar?.lastAttempt ?? .distantPast, bt = br?.lastAttempt ?? .distantPast
+            let at = (kind == .pronunciation ? ar?.lastAttempt : ah?.lastAttempt) ?? .distantPast
+            let bt = (kind == .pronunciation ? br?.lastAttempt : bh?.lastAttempt) ?? .distantPast
             return at == bt ? a.offset < b.offset : at < bt
         }
         var cards = [NativeFocusedAssessmentCard]()
