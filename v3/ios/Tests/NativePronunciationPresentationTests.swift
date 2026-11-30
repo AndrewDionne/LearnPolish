@@ -46,6 +46,18 @@ import XCTest
         XCTAssertEqual(result?.segments.map(\.polish).joined(), "Dzień dobry")
     }
 
+    func testEmptyAndCanonicallyEquivalentButByteDifferentSourcePartsRejected() {
+        XCTAssertNil(NativePronunciationPresentation(polish: "Tak",
+            feedback: .onDeviceRecognition(score: 100, parts: [
+                .init(polish: "Ta", hint: .close), .init(polish: "", hint: .close),
+                .init(polish: "k", hint: .close)
+            ])))
+        XCTAssertNil(NativePronunciationPresentation(polish: "\u{0105}",
+            feedback: .onDeviceRecognition(score: 100, parts: [
+                .init(polish: "a\u{0328}", hint: .close)
+            ])))
+    }
+
     func testRealZeroAndHundredRemainDistinctFromMissingProviderEvidence() {
         let token = [NativeColourPart(polish: "Tak", hint: .review)]
         XCTAssertEqual(NativePronunciationPresentation(
