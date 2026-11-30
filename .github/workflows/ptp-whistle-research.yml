@@ -6,6 +6,9 @@ on:
       - "v3/research/whistle_preflight.py"
       - "v3/research/whistle_tokenizer.py"
       - "v3/research/whistle_inference.py"
+      - "v3/research/posterior_reference.py"
+      - "v3/research/whistle_reference_retrieval.py"
+      - "v3/research/test_posterior_reference.py"
       - "v3/research/whistle_release.py"
       - "v3/research/test_whistle_inference.py"
   workflow_dispatch:
@@ -95,3 +98,12 @@ jobs:
           if [[ -n "${WHISTLE_TOKENIZER_PATH:-}" ]]; then args+=(--tokenizer "$WHISTLE_TOKENIZER_PATH"); fi
           python v3/research/whistle_inference.py --model-dir "$RUNNER_TEMP/whistle" --cat-source "$RUNNER_TEMP/cat-encoder" --manifest v2/frontend/public/generated/lessons.json "${args[@]}" | tee "$RUNNER_TEMP/whistle-inference.jsonl"
           cat "$RUNNER_TEMP/whistle-inference.jsonl" >> "$GITHUB_STEP_SUMMARY"
+      - name: Test and execute same-recording posterior retrieval research
+        env:
+          HF_HUB_OFFLINE: "1"
+          TRANSFORMERS_OFFLINE: "1"
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s v3/research -p 'test_posterior_reference.py' -v
+          python v3/research/whistle_reference_retrieval.py --model-dir "$RUNNER_TEMP/whistle" --cat-source "$RUNNER_TEMP/cat-encoder" --manifest v2/frontend/public/generated/lessons.json | tee "$RUNNER_TEMP/retrieval.json"
+          cat "$RUNNER_TEMP/retrieval.json" >> "$GITHUB_STEP_SUMMARY"
