@@ -381,11 +381,9 @@ struct LessonScreen: View {
 
     private var speakCard: some View {
         VStack(alignment: .leading, spacing: 20) {
-            NativeSpeechWord(polish: item.polish, feedback: speechFeedback)
+            NativeSpeechWord(polish: item.polish, feedback: speechFeedback,
+                             meaning: item.english)
                 .font(.largeTitle.weight(.semibold))
-            Text(item.english)
-                .font(.title3)
-                .foregroundStyle(.secondary)
             if item.audio != nil { referenceControls }
             if let pronunciation = item.pronunciation, !pronunciation.isEmpty {
                 Toggle("Pronunciation guide", isOn: $guideVisible)
