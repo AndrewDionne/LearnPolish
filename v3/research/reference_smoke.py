@@ -62,7 +62,7 @@ def main():
     from transformers import AutoModelForCTC, AutoProcessor
     torch.set_num_threads(2)
     manifest = json.loads(args.manifest.read_text())
-    entries = dictionary(args.dictionary.read_text(encoding="utf-8-sig"))
+    entries = dictionary(args.dictionary.read_text(encoding="utf-8-sig"), upstream_mfa=True)
     samples = select(manifest, args.manifest.parent)
     began = time.perf_counter()
     processor = AutoProcessor.from_pretrained(args.model_dir, local_files_only=True, trust_remote_code=False)
