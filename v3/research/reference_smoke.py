@@ -58,6 +58,7 @@ def main():
     p.add_argument("--revision", required=True)
     args = p.parse_args()
     import numpy as np
+    import imageio_ffmpeg
     import torch
     from transformers import AutoModelForCTC, AutoProcessor
     torch.set_num_threads(2)
@@ -77,7 +78,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         for prompt, path in samples.items():
             wav = Path(tmp) / "sample.wav"
-            subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(path),
+            subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-nostdin", "-v", "error", "-y", "-i", str(path),
                             "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(wav)],
                            check=True, timeout=30)
             pcm = np.frombuffer(read_pcm(wav), dtype="<i2").astype(np.float32) / 32768
