@@ -300,9 +300,8 @@ struct TouristStepScreen: View {
 
     private var speakActivity: some View {
         VStack(alignment: .leading, spacing: 18) {
-            NativeSpeechWord(polish: item.polish, feedback: speechFeedback)
+            NativeSpeechWord(polish: item.polish, feedback: speechFeedback, meaning: item.english)
                 .font(.title2.bold())
-            Text(item.english).font(.body).foregroundStyle(.secondary)
             playback
             HStack {
                 if audio.isRecording {
@@ -345,8 +344,8 @@ struct TouristStepScreen: View {
                         .id(item.id)
                 }
                 Button("Mark practised") {
-                    learner.recordTouristAttempt(unit: unit, stepIndex: stepIndex,
-                                                itemID: item.id, understood: nil)
+                    guard learner.recordTouristAttempt(unit: unit, stepIndex: stepIndex,
+                                                itemID: item.id, understood: nil) else { return }
                     advance()
                 }
                 .buttonStyle(.borderedProminent)
@@ -378,9 +377,9 @@ struct TouristStepScreen: View {
         ForEach(choices, id: \.self) { answer in
             Button {
                 guard selected == nil else { return }
+                guard learner.recordTouristAttempt(unit: unit, stepIndex: stepIndex,
+                                            itemID: item.id, understood: answer == correctAnswer) else { return }
                 selected = answer
-                learner.recordTouristAttempt(unit: unit, stepIndex: stepIndex,
-                                            itemID: item.id, understood: answer == correctAnswer)
             } label: {
                 HStack {
                     Text(answer)
@@ -406,8 +405,8 @@ struct TouristStepScreen: View {
     }
 
     private func rate(_ understood: Bool) {
-        learner.recordTouristAttempt(unit: unit, stepIndex: stepIndex,
-                                    itemID: item.id, understood: understood)
+        guard learner.recordTouristAttempt(unit: unit, stepIndex: stepIndex,
+                                    itemID: item.id, understood: understood) else { return }
         advance()
     }
 
@@ -416,7 +415,9 @@ struct TouristStepScreen: View {
         if index + 1 < step.items.count {
             index += 1
         } else {
-            completed = learner.finishTouristStep(unit: unit, stepIndex: stepIndex)
+            let complete = learner.finishTouristStep(unit: unit, stepIndex: stepIndex)
+            guard learner.saveError == nil else { return }
+            completed = complete
             finished = true
         }
     }
