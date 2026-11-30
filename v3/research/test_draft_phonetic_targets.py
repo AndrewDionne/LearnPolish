@@ -1,5 +1,5 @@
 import unittest
-from draft_phonetic_targets import target, generate, word_mapping
+from draft_phonetic_targets import target, generate, word_mapping, EXACT_DRAFTS
 from dictionary_coverage import dictionary
 
 
@@ -27,6 +27,28 @@ class DraftTargetTests(unittest.TestCase):
         # of those ownership patterns merely to create coloured feedback.
         self.assertIsNone(word_mapping("ni",[0,1],("ɲ","i")))
         self.assertEqual(word_mapping("ni",[0,0],("ɲ","i")),((0,),(0,)))
+
+    def test_explicit_draft_rules_cover_exact_observed_sequences_only(self):
+        for (word, phones), chunks in EXACT_DRAFTS.items():
+            # Exercise each rule with each letter its own authored segment,
+            # including collapsed clusters and shared phones.
+            owners=list(range(len(word)))
+            mapped=word_mapping(word,owners,phones)
+            self.assertIsNotNone(mapped,word)
+            self.assertEqual(len(mapped),len(phones),word)
+            self.assertEqual({i for group in mapped for i in group},set(owners),word)
+            self.assertIsNone(word_mapping(word,owners,phones+("unmapped_fixture",)),word)
+            entries={word:{phones}}
+            draft,reason=target(item(word,list(word)),entries)
+            self.assertIsNone(reason,word)
+            self.assertEqual(draft["review_status"],"draft")
+            self.assertEqual([p["token"] for p in draft["variants"][0]["phones"]],list(phones))
+        self.assertEqual(word_mapping("anna",[0,0,1,1],("a","n̪","a")),((0,),(0,1),(1,)))
+        self.assertEqual(word_mapping("dziewięć",[0,0,0,0,1,1,1,1],
+            ("dʑ","ɛ","vʲ","ɛ","ɲ","tɕ")),((0,),(0,),(1,),(1,),(1,),(1,)))
+        # Do not silently drop a vowel or accept a questionable sequence to
+        # achieve a coverage target; this remains a human-review gap.
+        self.assertIsNone(word_mapping("dobrze",[0,0,0,1,1,1],("d̪","ɔ","p","ʂ")))
 
     def test_preserve_all_dictionary_variants_or_abstain(self):
         entries=dictionary("tak\tt̪ a k\ntak\tt̪ a ɡ")
