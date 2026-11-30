@@ -63,12 +63,13 @@ enum AudioFiles {
         playReference(item, rate: 1)
     }
 
-    func playReference(_ item: LessonItem, rate: Float) {
+    func playReference(_ item: LessonItem, rate: Float, onStarted: ((Bool) -> Void)? = nil) {
         guard let path = item.audio, let file = AudioFiles.referenceURL(for: path) else {
             message = "This lesson has no reference recording."
+            onStarted?(false)
             return
         }
-        play(file, rate: rate)
+        play(file, rate: rate, onStarted: onStarted)
     }
 
     func playRecording() {
@@ -76,8 +77,8 @@ enum AudioFiles {
         play(takeURL, rate: 1)
     }
 
-    private func play(_ file: URL, rate: Float) {
-        guard !isRecording && !isStarting else { return }
+    private func play(_ file: URL, rate: Float, onStarted: ((Bool) -> Void)? = nil) {
+        guard !isRecording && !isStarting else { onStarted?(false); return }
         playbackGeneration = UUID()
         let expected = playbackGeneration
         message = nil
@@ -85,6 +86,7 @@ enum AudioFiles {
             guard let self, self.playbackGeneration == expected else { return }
             self.message = success ? nil :
                 "Audio could not play. Check your output device and try again."
+            onStarted?(success)
         }
     }
 
