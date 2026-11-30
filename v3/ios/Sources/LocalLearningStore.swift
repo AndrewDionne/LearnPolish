@@ -501,7 +501,8 @@ struct LocalProgressBackup: Identifiable {
         original.polish == item.polish, original.english == item.english,
         original.audio == item.audio, original.referenceReview == item.referenceReview,
         owner.availableModes.contains(mode),
-        evidence == nil || (understood != nil && evidence?.isValid(mode: mode, lesson: owner, item: original) == true),
+        evidence == nil || (evidence?.isObjectiveAnswer == (understood != nil) &&
+            evidence?.isValid(mode: mode, lesson: owner, item: original) == true),
         evidence?.isFocusedRecall != true || NativeExercisePlan.introduced(original, records: profile.records),
         mode != .listen || (original.audio != nil && original.referenceReview != "practice_only"),
         regions.contains(where: { $0.id == expedition.selectedRegion }) else {
@@ -543,7 +544,7 @@ struct LocalProgressBackup: Identifiable {
         record.attempts += 1
         record.lastAttempt = now
         if understood == true { record.completed += 1 }
-        if evidence != nil {
+        if evidence?.isObjectiveAnswer == true {
             record.objectiveAttempts = (record.objectiveAttempts ?? 0) + 1
             // A real incorrect answer is a measured zero, NOT missing
             // evidence; nil is reserved for pre-objective legacy records.
