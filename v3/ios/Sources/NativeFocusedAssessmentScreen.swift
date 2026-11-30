@@ -30,7 +30,9 @@ struct NativeFocusedAssessmentMenu: View {
                                 .font(.caption).foregroundStyle(.secondary)
                             if let history = NativeFocusedAssessmentSummary.results(kind: kind,
                                 events: learner.profile.practiceJournal?.events ?? []) {
-                                Text("Previous tests: \(history.correct)/\(history.answered) correct")
+                                Text(kind == .pronunciation
+                                     ? "Previous tests: \(history.answered) recorded attempts"
+                                     : "Previous tests: \(history.correct)/\(history.answered) correct")
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                         }
@@ -255,7 +257,7 @@ struct NativeFocusedAssessmentSession: View {
     private func saveRecording(_ card: NativeFocusedAssessmentCard) {
         guard kind == .pronunciation, audio.usableRecording else { return }
         NativePracticeSubmission.commit(store: learner, item: card.item, mode: .speak,
-                                        understood: nil) {
+                                        understood: nil, evidence: kind.evidence) {
             answered += 1
             advance()
         }
