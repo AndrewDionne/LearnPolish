@@ -1,5 +1,6 @@
 import XCTest
 import AVFoundation
+import WhisperKit
 @testable import PathToPolish
 
 @MainActor final class NativeSpeechTests: XCTestCase {
@@ -62,6 +63,46 @@ import AVFoundation
         var truncated = try wav()
         truncated.removeLast(2)
         XCTAssertThrowsError(try PronunciationWave.verify(truncated))
+    }
+
+    func testPreparedRecognitionUsesUnmodifiedPinnedWhisperKitSamples() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString).appendingPathExtension("caf")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1))
+        do {
+            let source = try AVAudioFile(forWriting: url, settings: format.settings)
+            let pcm = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44_100))
+            pcm.frameLength = 44_100
+            let channel = try XCTUnwrap(pcm.floatChannelData?[0])
+            for i in 0..<44_100 {
+                let t = Double(i)/44_100
+                channel[i] = Float(0.10*sin(2*Double.pi*240*t) + 0.02*sin(2*Double.pi*6300*t))
+            }
+            try source.write(from: pcm)
+        }
+        let expected = try AudioProcessor.loadAudioAsFloatArray(fromPath: url.path)
+        let actual = try PronunciationWave.prepareRecognition(fromRecording: url)
+        XCTAssertEqual(actual.recognitionSamples, expected)
+        XCTAssertEqual(actual.pcm16.count, expected.count)
+        XCTAssertNoThrow(try PronunciationWave.verify(PronunciationWave.encode(samples: actual.pcm16)))
+    }
+
+    func testPreparedRecognitionRejectsMalformedSilenceClippingAndDuration() throws {
+        for samples in [
+            [Float](repeating: 0, count: 16_000),
+            [Float](repeating: 1, count: 16_000),
+            [Float](repeating: .nan, count: 16_000),
+            [Float](repeating: .infinity, count: 16_000),
+            [Float](repeating: 0.1, count: 9_599),
+            [Float](repeating: 0.1, count: 160_001)
+        ] {
+            XCTAssertThrowsError(try NativePreparedPronunciationTake(samples: samples))
+        }
+        let original = (0..<16_000).map { Float(sin(Double($0)*0.1)*0.1) }
+        let take = try NativePreparedPronunciationTake(samples: original)
+        XCTAssertEqual(take.recognitionSamples, original)
+        XCTAssertEqual(take.pcm16.count, original.count)
     }
 
     func testNativeDecodedFloatRecordingMakesUsablePrivateWav() throws {
