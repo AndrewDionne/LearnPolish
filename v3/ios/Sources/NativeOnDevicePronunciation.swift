@@ -1,11 +1,13 @@
 import Foundation
 import SwiftUI
 import WhisperKit
+import OSLog
 
 /// Device-local multilingual Polish transcription. The model may need a
 /// one-time public weights download. Speech stays on the iPhone, and the
 /// model is shared between all Speak exercises in this app process.
 @MainActor final class NativeOnDevicePronunciation: ObservableObject {
+    private let latencyLog = Logger(subsystem: "PathToPolish", category: "PronunciationLatency")
     private var model: WhisperKit?
     private var loading: Task<WhisperKit, Error>?
 
@@ -34,18 +36,30 @@ import WhisperKit
               FileManager.default.fileExists(atPath: recording.path) else {
             throw NativeOnDeviceSpeechError.unavailable
         }
+        let began = ProcessInfo.processInfo.systemUptime
+        let modelWasReady = model != nil
         let engine = try await readyModel()
+        let modelReady = ProcessInfo.processInfo.systemUptime
         try Task.checkCancellation()
         let options = DecodingOptions(language: "pl", temperatureFallbackCount: 0,
                                       detectLanguage: false)
         let result = try await engine.transcribe(audioPath: recording.path,
                                                  decodeOptions: options)
         try Task.checkCancellation()
-        return NativePronunciationTextAlignment.assess(
+        let decoded = ProcessInfo.processInfo.systemUptime
+        let feedback = NativePronunciationTextAlignment.assess(
             reference: item.polish,
             recognized: result.map(\.text).joined(separator: " "),
             sourceSegments: item.pronunciationSegments?.segments
         )
+        let finished = ProcessInfo.processInfo.systemUptime
+        // Timing only: no audio, transcript, lesson identity or user metadata.
+        let setupMS = Int((modelReady - began) * 1000)
+        let decodeMS = Int((decoded - modelReady) * 1000)
+        let alignmentMS = Int((finished - decoded) * 1000)
+        let totalMS = Int((finished - began) * 1000)
+        latencyLog.info("warm=\(modelWasReady, privacy: .public) setup_ms=\(setupMS, privacy: .public) decode_ms=\(decodeMS, privacy: .public) alignment_ms=\(alignmentMS, privacy: .public) total_ms=\(totalMS, privacy: .public)")
+        return feedback
     }
 }
 
