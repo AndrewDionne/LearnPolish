@@ -70,10 +70,13 @@ def metadata(archive):
     return found
 
 
-def cohort(archives,lookup):
+def cohort(archives,lookup,*,caps=CAPS):
     """Read only selected regular files, never extract archive paths.
     Deterministic smallest hashed clip rank for distinct speakers per word/role.
     """
+    if not {role for _,role,_ in lookup.values()} <= set(caps) or any(
+            type(n) is not int or not 1<=n<=6 for n in caps.values()):
+        raise ValueError("Invalid bounded cohort roles or caps")
     pools=defaultdict(dict)
     if sum(path.stat().st_size for path in archives)>MAX_ARCHIVE_BYTES:
         raise ValueError("Audio archives exceed aggregate bounded size")
@@ -96,7 +99,7 @@ def cohort(archives,lookup):
                 old=pool.get(speaker)
                 if old is not None and old[0]<=rank:
                     continue
-                if old is None and len(pool)>=CAPS[role]:
+                if old is None and len(pool)>=caps[role]:
                     worst=max(pool,key=lambda s:pool[s][0])
                     if pool[worst][0]<=rank:
                         continue
@@ -105,10 +108,11 @@ def cohort(archives,lookup):
                 if len(data)!=member.size:
                     raise ValueError("Invalid selected audio member")
                 pool[speaker]=(rank,suffix,data)
-    speakers={role:set() for role in CAPS}
+    speakers={role:set() for role in caps}
     for (_,role),pool in pools.items():
         speakers[role].update(pool)
-    if speakers["reference"] & speakers["query"]:
+    roles=list(speakers)
+    if any(speakers[a] & speakers[b] for i,a in enumerate(roles) for b in roles[i+1:]):
         raise ValueError("Speaker leakage")
     return pools, {k:len(v) for k,v in speakers.items()}
 
