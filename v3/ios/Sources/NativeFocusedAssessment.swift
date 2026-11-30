@@ -69,6 +69,8 @@ struct NativeFocusedAssessmentSummary: Equatable {
     var answered = 0
     var correct = 0
     var lastAttempt: Date?
+    var latestCorrect: Bool?
+    private var latestEvent: NativePracticeEvent?
 
     static func results(kind: NativeFocusedAssessmentKind,
                         events: [NativePracticeEvent]) -> Self? {
@@ -80,6 +82,11 @@ struct NativeFocusedAssessmentSummary: Equatable {
             result.correct += item.correct
             if let at = item.lastAttempt {
                 result.lastAttempt = max(result.lastAttempt ?? at, at)
+                if let event = item.latestEvent,
+                   result.latestEvent.map({ NativePracticeJournal.eventOrder($0, event) }) ?? true {
+                    result.latestEvent = event
+                    result.latestCorrect = event.outcome == .understood
+                }
             }
         }
         return result
@@ -95,6 +102,10 @@ struct NativeFocusedAssessmentSummary: Equatable {
             item.answered += 1
             if event.outcome == .understood { item.correct += 1 }
             item.lastAttempt = max(item.lastAttempt ?? event.at, event.at)
+            if item.latestEvent.map({ NativePracticeJournal.eventOrder($0, event) }) ?? true {
+                item.latestEvent = event
+                item.latestCorrect = event.outcome == .understood
+            }
             result[event.itemID] = item
         }
         return result
@@ -150,8 +161,8 @@ enum NativeFocusedAssessmentQueue {
             let ar = records[kind.mode.rawValue + ":" + a.element.id]
             let br = records[kind.mode.rawValue + ":" + b.element.id]
             let ah = history[a.element.id], bh = history[b.element.id]
-            let am = (ah?.correct ?? 0) < (ah?.answered ?? 0)
-            let bm = (bh?.correct ?? 0) < (bh?.answered ?? 0)
+            let am = ah?.latestCorrect == false
+            let bm = bh?.latestCorrect == false
             if am != bm { return am }
             let at = (kind == .pronunciation ? ar?.lastAttempt : ah?.lastAttempt) ?? .distantPast
             let bt = (kind == .pronunciation ? br?.lastAttempt : bh?.lastAttempt) ?? .distantPast
