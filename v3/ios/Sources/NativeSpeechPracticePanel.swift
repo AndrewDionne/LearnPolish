@@ -8,6 +8,8 @@ struct NativeSpeechPracticePanel: View {
     let item: LessonItem
     @ObservedObject var audio: NativeAudio
     @Binding var feedback: NativeSpeechFeedback?
+    // Optional focused-test observer; ordinary learning is unchanged.
+    var onReviewPhase: ((UUID, Bool) -> Void)? = nil
     @EnvironmentObject private var reviewer: NativeOnDevicePronunciation
 
     private let latencyLog = Logger(subsystem: "PathToPolish", category: "PronunciationLatency")
@@ -67,6 +69,7 @@ struct NativeSpeechPracticePanel: View {
         busy = true
         feedback = nil
         message = nil
+        onReviewPhase?(generation, false)
         request = Task { @MainActor in
             do {
                 let result = try await reviewer.assess(item: item, recording: file)
@@ -91,6 +94,7 @@ struct NativeSpeechPracticePanel: View {
             if audio.takeGeneration == generation {
                 busy = false
                 request = nil
+                onReviewPhase?(generation, true)
             }
         }
     }
