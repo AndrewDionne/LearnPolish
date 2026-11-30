@@ -475,9 +475,13 @@ struct LocalProgressBackup: Identifiable {
                        evidence: NativePracticeEvent.Evidence? = nil) -> Bool {
         guard canSave, let owner = lessons.first(where: { lesson in
             lesson.items.contains(where: { $0.id == item.id })
-        }), owner.availableModes.contains(mode),
-        evidence == nil || (understood != nil && evidence?.isValid(mode: mode, lesson: owner, item: item) == true),
-        mode != .listen || (item.audio != nil && item.referenceReview != "practice_only"),
+        }), let original = owner.items.first(where: { $0.id == item.id }),
+        original.polish == item.polish, original.english == item.english,
+        original.audio == item.audio, original.referenceReview == item.referenceReview,
+        owner.availableModes.contains(mode),
+        evidence == nil || (understood != nil && evidence?.isValid(mode: mode, lesson: owner, item: original) == true),
+        evidence?.isFocusedRecall != true || NativeExercisePlan.introduced(original, records: profile.records),
+        mode != .listen || (original.audio != nil && original.referenceReview != "practice_only"),
         regions.contains(where: { $0.id == expedition.selectedRegion }) else {
             return false
         }
