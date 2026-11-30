@@ -1,35 +1,6 @@
 name: PTP Polish Conformer portability
 on:
-  # Push filters use actual changed paths, unlike PR synchronize's
-  # accumulated branch diff. Keep expensive experiments independent of
-  # unrelated native changes, and retain initial/reopened PR coverage.
-  push:
-    branches: ["**"]
-    paths:
-      - ".github/workflows/ptp-whistle-research.yml"
-      - "v3/research/whistle_preflight.py"
-      - "v3/research/whistle_tokenizer.py"
-      - "v3/research/whistle_inference.py"
-      - "v3/research/posterior_reference.py"
-      - "v3/research/whistle_reference_retrieval.py"
-      - "v3/research/test_posterior_reference.py"
-      - "v3/research/whistle_release.py"
-      - "v3/research/whistle_multilingual.py"
-      - "v3/research/test_whistle_inference.py"
-      - "v3/research/reference_smoke.py"
-      - "v3/research/ctc_alignment.py"
-      - "v3/research/ctc_sequence.py"
-      - "v3/research/contrast_evidence.py"
-      - "v3/research/dictionary_coverage.py"
-      - "v3/research/phoneme_probe.py"
-      - "v3/research/model_inventory.py"
-      - "docs/sets/**"
-      - "docs/static/**/*.mp3"
-      - "v2/content/**"
-      - "v2/frontend/scripts/prepare-content.mjs"
-      - "v2/frontend/scripts/pronunciation-segments.mjs"
   pull_request:
-    types: [opened, reopened, ready_for_review]
     paths:
       - ".github/workflows/ptp-whistle-research.yml"
       - "v3/research/whistle_preflight.py"
@@ -53,17 +24,60 @@ on:
       - "v2/content/**"
       - "v2/frontend/scripts/prepare-content.mjs"
       - "v2/frontend/scripts/pronunciation-segments.mjs"
+      - "v3/research/research_scope.sh"
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: ptp-whistle-${{ github.ref }}
-  # Preserve a running real-data experiment while newer commits accumulate.
-  # GitHub keeps only the latest queued run in this concurrency group.
-  cancel-in-progress: false
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.changed.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check actual PR update dependencies (fail open)
+        id: changed
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_ACTION: ${{ github.event.action }}
+          BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          bash v3/research/research_scope.sh \
+            '.github/workflows/ptp-whistle-research.yml' \
+            'v3/research/whistle_preflight.py' \
+            'v3/research/whistle_tokenizer.py' \
+            'v3/research/whistle_inference.py' \
+            'v3/research/posterior_reference.py' \
+            'v3/research/whistle_reference_retrieval.py' \
+            'v3/research/test_posterior_reference.py' \
+            'v3/research/whistle_release.py' \
+            'v3/research/whistle_multilingual.py' \
+            'v3/research/test_whistle_inference.py' \
+            'v3/research/reference_smoke.py' \
+            'v3/research/ctc_alignment.py' \
+            'v3/research/ctc_sequence.py' \
+            'v3/research/contrast_evidence.py' \
+            'v3/research/dictionary_coverage.py' \
+            'v3/research/phoneme_probe.py' \
+            'v3/research/model_inventory.py' \
+            'docs/sets/**' \
+            'docs/static/**/*.mp3' \
+            'v2/content/**' \
+            'v2/frontend/scripts/prepare-content.mjs' \
+            'v2/frontend/scripts/pronunciation-segments.mjs' \
+            'v3/research/research_scope.sh'
   portability:
-    if: github.repository == 'AndrewDionne/LearnPolish' && github.event.repository.private == false
+    needs: scope
+    concurrency:
+      group: ptp-whistle-${{ github.ref }}
+      cancel-in-progress: false
+    if: needs.scope.outputs.run == 'true' && github.repository == 'AndrewDionne/LearnPolish' && github.event.repository.private == false
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
