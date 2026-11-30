@@ -1,6 +1,10 @@
 name: PTP Polish Conformer portability
 on:
-  pull_request:
+  # Push filters use actual changed paths, unlike PR synchronize's
+  # accumulated branch diff. Keep expensive experiments independent of
+  # unrelated native changes, and retain initial/reopened PR coverage.
+  push:
+    branches: ["**"]
     paths:
       - ".github/workflows/ptp-whistle-research.yml"
       - "v3/research/whistle_preflight.py"
@@ -12,6 +16,43 @@ on:
       - "v3/research/whistle_release.py"
       - "v3/research/whistle_multilingual.py"
       - "v3/research/test_whistle_inference.py"
+      - "v3/research/reference_smoke.py"
+      - "v3/research/ctc_alignment.py"
+      - "v3/research/ctc_sequence.py"
+      - "v3/research/contrast_evidence.py"
+      - "v3/research/dictionary_coverage.py"
+      - "v3/research/phoneme_probe.py"
+      - "v3/research/model_inventory.py"
+      - "docs/sets/**"
+      - "docs/static/**/*.mp3"
+      - "v2/content/**"
+      - "v2/frontend/scripts/prepare-content.mjs"
+      - "v2/frontend/scripts/pronunciation-segments.mjs"
+  pull_request:
+    types: [opened, reopened, ready_for_review]
+    paths:
+      - ".github/workflows/ptp-whistle-research.yml"
+      - "v3/research/whistle_preflight.py"
+      - "v3/research/whistle_tokenizer.py"
+      - "v3/research/whistle_inference.py"
+      - "v3/research/posterior_reference.py"
+      - "v3/research/whistle_reference_retrieval.py"
+      - "v3/research/test_posterior_reference.py"
+      - "v3/research/whistle_release.py"
+      - "v3/research/whistle_multilingual.py"
+      - "v3/research/test_whistle_inference.py"
+      - "v3/research/reference_smoke.py"
+      - "v3/research/ctc_alignment.py"
+      - "v3/research/ctc_sequence.py"
+      - "v3/research/contrast_evidence.py"
+      - "v3/research/dictionary_coverage.py"
+      - "v3/research/phoneme_probe.py"
+      - "v3/research/model_inventory.py"
+      - "docs/sets/**"
+      - "docs/static/**/*.mp3"
+      - "v2/content/**"
+      - "v2/frontend/scripts/prepare-content.mjs"
+      - "v2/frontend/scripts/pronunciation-segments.mjs"
   workflow_dispatch:
 permissions:
   contents: read
