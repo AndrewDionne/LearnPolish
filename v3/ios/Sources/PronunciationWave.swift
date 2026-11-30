@@ -22,6 +22,17 @@ enum PronunciationWave {
     static let maxWAVBytes = 360_000
 
     static func make(fromRecording url: URL) throws -> Data {
+        try encode(samples: readSamples(fromRecording: url))
+    }
+
+    /// Reuse the exact local PCM conversion and quality gate without building a WAV.
+    static func preparedSamples(fromRecording url: URL) throws -> [Int16] {
+        let samples = try readSamples(fromRecording: url)
+        try validate(samples: samples)
+        return samples
+    }
+
+    private static func readSamples(fromRecording url: URL) throws -> [Int16] {
         let source: AVAudioFile
         do {
             source = try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32,
@@ -66,10 +77,10 @@ enum PronunciationWave {
             let scaled = value < 0 ? (value * 32768).rounded() : (value * 32767).rounded()
             samples[i] = Int16(clamping: Int(scaled))
         }
-        return try encode(samples: samples)
+        return samples
     }
 
-    static func encode(samples: [Int16]) throws -> Data {
+    private static func validate(samples: [Int16]) throws {
         let count = samples.count
         guard count >= 9_600 && count <= 160_000 else {
             throw PronunciationAudioError.invalidLength
@@ -87,6 +98,11 @@ enum PronunciationWave {
         if Double(clipped) / Double(count) > 0.02 {
             throw PronunciationAudioError.clipping
         }
+    }
+
+    static func encode(samples: [Int16]) throws -> Data {
+        try validate(samples: samples)
+        let count = samples.count
         var bytes = Data(capacity: 44 + count * 2)
         func text(_ label: String) { bytes.append(contentsOf: label.utf8) }
         func short(_ value: UInt16) {
@@ -148,6 +164,6 @@ enum PronunciationWave {
             let bits = UInt16(wav[position]) | (UInt16(wav[position+1]) << 8)
             samples.append(Int16(bitPattern: bits))
         }
-        _ = try encode(samples: samples)
+        try validate(samples: samples)
     }
 }
