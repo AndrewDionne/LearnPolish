@@ -8,27 +8,26 @@ import OSLog
 /// model is shared between all Speak exercises in this app process.
 @MainActor final class NativeOnDevicePronunciation: ObservableObject {
     private let latencyLog = Logger(subsystem: "PathToPolish", category: "PronunciationLatency")
-    private var model: WhisperKit?
-    private var loading: Task<WhisperKit, Error>?
+    typealias PreparationPhase = NativeSharedModelPreparation<WhisperKit>.Phase
+    @Published private(set) var preparationPhase: PreparationPhase = .idle
+    private lazy var preparation: NativeSharedModelPreparation<WhisperKit> = {
+        let loader = NativeSharedModelPreparation<WhisperKit> {
+            // Never use an English-only model for original Polish speech.
+            try await WhisperKit(WhisperKitConfig(model: "base", verbose: false))
+        }
+        loader.onPhaseChange = { [weak self] phase in self?.preparationPhase = phase }
+        return loader
+    }()
+
+    /// Start public weight preparation while the learner records, rather
+    /// than waiting for Stop. No account or audio leaves the device.
+    func prewarmForPractice() {
+        preparation.prewarm()
+    }
 
     private func readyModel() async throws -> WhisperKit {
-        if let model { return model }
-        if loading == nil {
-            // Never use an English-only model for original Polish speech.
-            loading = Task {
-                try await WhisperKit(WhisperKitConfig(model: "base", verbose: false))
-            }
-        }
-        guard let loading else { throw NativeOnDeviceSpeechError.unavailable }
-        do {
-            let prepared = try await loading.value
-            model = prepared
-            self.loading = nil
-            return prepared
-        } catch {
-            self.loading = nil
-            throw NativeOnDeviceSpeechError.modelSetup
-        }
+        do { return try await preparation.ready() }
+        catch { throw NativeOnDeviceSpeechError.modelSetup }
     }
 
     func assess(item: LessonItem, recording: URL) async throws -> NativeSpeechFeedback {
@@ -37,7 +36,7 @@ import OSLog
             throw NativeOnDeviceSpeechError.unavailable
         }
         let began = ProcessInfo.processInfo.systemUptime
-        let modelWasReady = model != nil
+        let modelWasReady = preparationPhase == .ready
         let engine = try await readyModel()
         let modelReady = ProcessInfo.processInfo.systemUptime
         try Task.checkCancellation()
