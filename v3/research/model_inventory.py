@@ -39,7 +39,7 @@ def main():
     p.add_argument("--vocab", required=True, type=Path)
     args = p.parse_args()
     print(json.dumps(compare(json.loads(args.manifest.read_text()),
-                             dictionary(args.dictionary.read_text(encoding="utf-8-sig")),
+                             dictionary(args.dictionary.read_text(encoding="utf-8-sig"), upstream_mfa=True),
                              json.loads(args.vocab.read_text())), ensure_ascii=False, indent=2))
 
 
