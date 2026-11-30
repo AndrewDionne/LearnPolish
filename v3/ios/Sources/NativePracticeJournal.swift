@@ -18,6 +18,13 @@ struct NativePracticeEvent: Codable, Identifiable, Equatable {
         case readingRecall
         case listeningRecall
 
+        var isFocusedRecall: Bool {
+            switch self {
+            case .vocabularyRecall, .readingRecall, .listeningRecall: return true
+            case .matching, .dialogue: return false
+            }
+        }
+
         func isValid(mode: PracticeMode, lesson: Lesson, item: LessonItem) -> Bool {
             switch self {
             case .matching:
@@ -29,7 +36,8 @@ struct NativePracticeEvent: Codable, Identifiable, Equatable {
             case .vocabularyRecall, .readingRecall:
                 // Vocabulary reading/recall remains a Learn source event;
                 // passage-level Read retains its original separate contract.
-                return mode == .learn && lesson.kind == "vocabulary"
+                return mode == .learn && lesson.kind == "vocabulary" &&
+                    item.referenceReview != "practice_only"
             case .listeningRecall:
                 return mode == .listen && lesson.kind == "vocabulary" &&
                     item.audio != nil && item.referenceReview != "practice_only"
