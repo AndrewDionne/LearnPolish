@@ -32,11 +32,15 @@ struct NativeRecordingCompletionGate {
     private(set) var recordingStopUptime: TimeInterval?
     private(set) var modelWarmAtStop: Bool?
     var modelReadyForTiming: (() -> Bool)?
-    private var preparedPCM: [Int16]?
+    private var preparedTake: NativePreparedPronunciationTake?
 
     /// In-memory only, bound to the currently usable microphone take.
     var preparedRecordingSamples: [Int16]? {
-        recordingURL == nil ? nil : preparedPCM
+        recordingURL == nil ? nil : preparedTake?.pcm16
+    }
+
+    var preparedRecognitionTake: NativePreparedPronunciationTake? {
+        recordingURL == nil ? nil : preparedTake
     }
 
     var recordingURL: URL? {
@@ -109,7 +113,7 @@ struct NativeRecordingCompletionGate {
         qualityTask = nil
         recordingStopUptime = nil
         modelWarmAtStop = nil
-        preparedPCM = nil
+        preparedTake = nil
         takeGeneration = UUID()
         let expected = takeGeneration
         completionGate.reset(to: expected)
@@ -172,14 +176,14 @@ struct NativeRecordingCompletionGate {
 
     private func inspectRecording() {
         qualityTask?.cancel()
-        preparedPCM = nil
+        preparedTake = nil
         usableRecording = false
         let expectedGeneration = takeGeneration
         let file = takeURL
         qualityTask = Task { @MainActor [weak self] in
-            let prepared = await Task.detached(priority: .userInitiated) { () -> (samples: [Int16]?, failure: String?) in
+            let prepared = await Task.detached(priority: .userInitiated) { () -> (take: NativePreparedPronunciationTake?, failure: String?) in
                 do {
-                    return (try PronunciationWave.preparedSamples(fromRecording: file), nil)
+                    return (try PronunciationWave.prepareRecognition(fromRecording: file), nil)
                 } catch {
                     return (nil, (error as? LocalizedError)?.errorDescription
                         ?? PronunciationAudioError.unavailable.errorDescription)
@@ -187,8 +191,8 @@ struct NativeRecordingCompletionGate {
             }.value
             guard let self, !Task.isCancelled,
                   self.takeGeneration == expectedGeneration else { return }
-            self.preparedPCM = prepared.samples
-            self.usableRecording = prepared.samples != nil && prepared.failure == nil
+            self.preparedTake = prepared.take
+            self.usableRecording = prepared.take != nil && prepared.failure == nil
             self.message = prepared.failure
             self.isPreparingRecording = false
             self.qualityTask = nil
@@ -200,7 +204,7 @@ struct NativeRecordingCompletionGate {
         modelReadyForTiming = nil
         recordingStopUptime = nil
         modelWarmAtStop = nil
-        preparedPCM = nil
+        preparedTake = nil
         takeGeneration = UUID()
         completionGate.reset(to: takeGeneration)
         qualityTask?.cancel()
