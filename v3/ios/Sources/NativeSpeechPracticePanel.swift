@@ -35,7 +35,7 @@ struct NativeSpeechPracticePanel: View {
                 } else if let feedback {
                     switch feedback {
                     case .onDeviceRecognition:
-                        Text("Colour indicates how the original word matched local Polish speech recognition. The overall /100 is a recognition estimate, not calibrated syllable sound accuracy.")
+                        Text("Colours reflect recognized text, not calibrated sound accuracy.")
                             .font(.caption).foregroundStyle(.secondary)
                     case .inconclusive(let reason):
                         Text(reason).font(.footnote).foregroundStyle(.secondary)
