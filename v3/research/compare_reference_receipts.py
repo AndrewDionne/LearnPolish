@@ -32,7 +32,18 @@ def summarize(receipt):
                 raise ValueError("Invalid margin range")
             return interval[1]
         expected, other = high(word), high(wrong)
-        rows[word] = {"wrong_target": wrong, "warm_median_ms": median(times[1:]),
+        digest = sample.get("source_audio_sha256")
+        if digest is not None and (not isinstance(digest, str) or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest)):
+            raise ValueError("Invalid source audio digest")
+        def seq(target):
+            value = probes[target].get("best_sequence_log_probability_per_frame")
+            if value is not None and (type(value) not in (float, int) or not math.isfinite(value) or value > 1e-6):
+                raise ValueError("Invalid normalized sequence log probability")
+            return value
+        seq_expected, seq_wrong = seq(word), seq(wrong)
+        rows[word] = {"wrong_target": wrong, "source_audio_sha256": digest,
+                      "sequence_separation": seq_expected - seq_wrong if seq_expected is not None and seq_wrong is not None else None,
+                      "warm_median_ms": median(times[1:]),
                       "expected_margin": expected, "wrong_margin": other,
                       "separation": expected - other if expected is not None and other is not None else None}
     if not rows:
@@ -45,19 +56,33 @@ def compare(receipts):
         raise ValueError("No candidate receipts")
     reports = []
     cohort = None
+    audio_digests = {}
+    identity_verified = True
     for receipt in receipts:
         rows = summarize(receipt)
         identity = {word: row["wrong_target"] for word, row in rows.items()}
         if cohort is not None and cohort != identity:
             raise ValueError("Different reference or wrong-word cohorts")
         cohort = identity
+        for word, row in rows.items():
+            digest = row["source_audio_sha256"]
+            if digest is None:
+                identity_verified = False
+            elif word in audio_digests and audio_digests[word] != digest:
+                raise ValueError("Reference audio bytes differ between receipts")
+            else:
+                audio_digests[word] = digest
+        sequences = [r["sequence_separation"] for r in rows.values() if r["sequence_separation"] is not None]
         margins = [row["separation"] for row in rows.values() if row["separation"] is not None]
         reports.append({"model_revision": receipt["model_revision"], "references": len(rows),
                         "comparable_pairs": len(margins),
                         "expected_beats_wrong": sum(x > 0 for x in margins),
+                        "sequence_comparable_pairs": len(sequences),
+                        "sequence_expected_beats_wrong": sum(x > 0 for x in sequences),
                         "warm_median_of_reference_medians_ms": median(r["warm_median_ms"] for r in rows.values()),
                         "references_detail": rows})
     return {"status": "RESEARCH_ONLY", "reports": reports, "learner_grade": None,
+            "source_audio_identity_verified": identity_verified,
             "note": "Not native-speaker adjudication, phoneme grading or comparable iPhone latency. Compare timings only on equivalent hardware."}
 
 
