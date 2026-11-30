@@ -5,6 +5,7 @@ import types
 import unittest
 from whistle_tokenizer import recover
 from whistle_inference import target_ids
+from whistle_release import release_links, HOST, TOKEN_PATH, WEIGHT_PATH
 
 
 def state():
@@ -41,6 +42,16 @@ class TokenizerTests(unittest.TestCase):
             recover(pickle.dumps(len))
         with self.assertRaises(ValueError):
             recover(pickle.dumps(state()) + b"extra")
+
+    def test_release_links_are_exact_public_paths_only(self):
+        text = f"[Tokenizer](http://{HOST}{TOKEN_PATH}?public=signature) [Weights](https://{HOST}{WEIGHT_PATH})"
+        links = release_links(text)
+        self.assertEqual(links[TOKEN_PATH], f"https://{HOST}{TOKEN_PATH}?public=signature")
+        self.assertEqual(links[WEIGHT_PATH], f"https://{HOST}{WEIGHT_PATH}")
+        with self.assertRaises(ValueError):
+            release_links(text.replace(HOST, "unrelated.example"))
+        with self.assertRaises(ValueError):
+            release_links(text.replace(TOKEN_PATH, "/unrelated.tknz"))
 
     def test_unknown_and_blank_lexical_entries_never_form_target(self):
         s = state()
