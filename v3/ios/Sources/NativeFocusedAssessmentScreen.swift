@@ -200,6 +200,7 @@ struct NativeFocusedAssessmentSession: View {
         } else if !audio.usableRecording {
             Button {
                 reviewer.prewarmForPractice()
+                audio.modelReadyForTiming = { [weak reviewer] in reviewer?.preparationPhase == .ready }
                 audio.requestRecord()
             } label: {
                 Label(audio.hasRecording ? "Record again" : "Record", systemImage: "mic")
