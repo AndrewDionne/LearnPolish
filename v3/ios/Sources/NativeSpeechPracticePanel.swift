@@ -23,8 +23,10 @@ struct NativeSpeechPracticePanel: View {
             if audio.hasRecording && !audio.isRecording {
                 if busy {
                     ProgressView("Reviewing your Polish pronunciation…")
-                    Text("The first review installs a Polish model on this iPhone if needed. After the initial download, analysis runs offline.")
-                        .font(.caption).foregroundStyle(.secondary)
+                    if reviewer.preparationPhase != .ready {
+                        Text("Preparing the on-device Polish model. The first preparation may need a public model download.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                 } else if let message {
                     Text(message).font(.footnote).foregroundStyle(.secondary)
                     Button("Try pronunciation review again") { reviewRecording(allowRetry: true) }
