@@ -9,6 +9,7 @@ struct LessonScreen: View {
     var resumeAtNextUnseen: Bool = false
 
     @EnvironmentObject private var learner: LocalLearningStore
+    @EnvironmentObject private var reviewer: NativeOnDevicePronunciation
     @StateObject private var audio = NativeAudio()
     @State private var index = 0
     @State private var batch = 0
@@ -402,6 +403,7 @@ struct LessonScreen: View {
                     .tint(.red)
                 } else {
                     Button {
+                        if item.referenceReview != "practice_only" { reviewer.prewarmForPractice() }
                         audio.requestRecord()
                     } label: {
                         Label(audio.hasRecording ? "Record again" : "Record", systemImage: "mic")
