@@ -20,12 +20,17 @@ struct NativeSpeechWord: View {
                     .foregroundStyle(.secondary)
             }
             if let result {
-                Text("\(result.score)/100")
-                    .font(.title3.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .accessibilityLabel(result.onDevice
-                        ? "On-device Polish speech recognition match \(result.score) out of 100"
-                        : "Experimental overall pronunciation estimate \(result.score) out of 100")
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("\(result.score)/100")
+                        .font(.title3.monospacedDigit().weight(.semibold))
+                    Text(result.onDevice ? "Recognition match" : "Experimental estimate")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                .foregroundStyle(.primary)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(result.onDevice
+                    ? "On-device Polish speech recognition match \(result.score) out of 100"
+                    : "Experimental overall pronunciation estimate \(result.score) out of 100")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
