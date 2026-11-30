@@ -39,9 +39,8 @@ import OSLog
         catch { throw NativeOnDeviceSpeechError.modelSetup }
     }
 
-    func assess(item: LessonItem, recording: URL) async throws -> NativeSpeechFeedback {
-        guard item.referenceReview != "practice_only", !item.polish.isEmpty,
-              FileManager.default.fileExists(atPath: recording.path) else {
+    func assess(item: LessonItem, take: NativePreparedPronunciationTake) async throws -> NativeSpeechFeedback {
+        guard item.referenceReview != "practice_only", !item.polish.isEmpty else {
             throw NativeOnDeviceSpeechError.unavailable
         }
         let began = ProcessInfo.processInfo.systemUptime
@@ -52,12 +51,10 @@ import OSLog
         let options = DecodingOptions(language: "pl", temperatureFallbackCount: 0,
                                       detectLanguage: false)
         let result = try await inference.run {
-            // The take may have been discarded while waiting for an earlier
-            // operation to actually finish. Do not decode a missing file.
-            guard FileManager.default.fileExists(atPath: recording.path) else {
-                throw NativeOnDeviceSpeechError.unavailable
-            }
-            return try await engine.transcribe(audioPath: recording.path,
+            // The same prepared float array already passed the take quality
+            // check. Cancellation of a superseded generation is checked by
+            // the gate; no second file read, resampling, or quantization.
+            return try await engine.transcribe(audioArray: take.recognitionSamples,
                                                decodeOptions: options)
         }
         try Task.checkCancellation()
