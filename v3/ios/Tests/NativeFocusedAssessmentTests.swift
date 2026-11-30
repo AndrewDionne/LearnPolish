@@ -96,5 +96,14 @@ import XCTest
         XCTAssertEqual(projected["listen:" + item.id]?.objectiveCorrect, 1)
         XCTAssertEqual(projected["learn:" + item.id]?.objectiveAttempts, 2)
         XCTAssertNoThrow(try reopened.makeLocalExport())
+        XCTAssertEqual(NativeFocusedAssessmentSummary.results(kind: .vocabulary, events: journal.events)?.correct, 1)
+        XCTAssertEqual(NativeFocusedAssessmentSummary.results(kind: .reading, events: journal.events)?.correct, 0)
+        XCTAssertEqual(NativeFocusedAssessmentSummary.results(kind: .listening, events: journal.events)?.answered, 1)
+        XCTAssertNil(NativeFocusedAssessmentSummary.results(kind: .pronunciation, events: journal.events))
+        XCTAssertNil(NativeFocusedAssessmentSummary.results(kind: .reading, events: []))
+        let prioritized = NativeFocusedAssessmentQueue.snapshot(kind: .reading,
+            lessons: [lesson], records: introduced(Array(lesson.items.prefix(5))),
+            events: journal.events)
+        XCTAssertEqual(prioritized.first?.id, item.id)
     }
 }
