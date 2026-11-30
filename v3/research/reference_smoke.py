@@ -14,6 +14,7 @@ import time
 from urllib.parse import unquote
 
 from ctc_alignment import align
+from ctc_sequence import sequence_log_probability
 from dictionary_coverage import dictionary, words
 from phoneme_probe import read_pcm
 
@@ -99,15 +100,21 @@ def main():
                 previous = token
             contrasts = {}
             matrix = logp.tolist()
+            evidence_started = time.perf_counter()
             for target in (prompt, "nie" if prompt == "tak" else "tak"):
                 candidates = variants(target, entries, vocab, blank)
                 results = [align(matrix, candidate, blank) for candidate in candidates]
                 margins = [sum(x.mean_competitor_margin for x in ev) / len(ev)
                            for ev in results if ev]
+                sequence = [sequence_log_probability(matrix, candidate, blank) for candidate in candidates]
+                sequence = [x for x in sequence if x is not None]
                 contrasts[target] = {"exact_variants": len(candidates),
+                                     "best_sequence_log_probability_per_frame": max(sequence) / len(matrix) if sequence else None,
                                      "aligned_variants": len(margins),
                                      "mean_phone_margin_range": [min(margins), max(margins)] if margins else None}
             rows.append({"reference_text": prompt, "greedy_tokens": predicted,
+                         "source_audio_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                         "evidence_ms": round((time.perf_counter() - evidence_started) * 1000, 2),
                          "model_inference_ms": times, "unreviewed_target_probes": contrasts})
     print(json.dumps({"status": "REAL_REFERENCE_SMOKE_RESEARCH_ONLY", "model_revision": args.revision,
                       "dictionary_sha256": hashlib.sha256(args.dictionary.read_bytes()).hexdigest(),
