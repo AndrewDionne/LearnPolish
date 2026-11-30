@@ -3,6 +3,19 @@ import XCTest
 @testable import PathToPolish
 
 @MainActor final class NativeAudioEngineTests: XCTestCase {
+    func testManualAutomaticStopAndStaleCallbacksClaimOnlyOneTerminalResult() {
+        var gate = NativeRecordingCompletionGate()
+        let first = UUID(), second = UUID()
+        XCTAssertFalse(gate.accept(first))
+        gate.reset(to: first)
+        XCTAssertTrue(gate.accept(first))
+        XCTAssertFalse(gate.accept(first))
+        gate.reset(to: second)
+        XCTAssertFalse(gate.accept(first))
+        XCTAssertTrue(gate.accept(second))
+        XCTAssertFalse(gate.accept(second))
+    }
+
     func testReferencePlaybackPreparesOnAudioQueueAndReturnsToMain() async throws {
         let lesson = try XCTUnwrap(CatalogLoader.load().first(where: { $0.items.contains { $0.audio != nil } }))
         let item = try XCTUnwrap(lesson.items.first(where: { $0.audio != nil }))
