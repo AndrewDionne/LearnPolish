@@ -104,6 +104,7 @@ struct TouristStepScreen: View {
     let stepIndex: Int
 
     @EnvironmentObject private var learner: LocalLearningStore
+    @EnvironmentObject private var reviewer: NativeOnDevicePronunciation
     @StateObject private var audio = NativeAudio()
     @State private var index = 0
     @State private var playbackRate: Float = 1
@@ -314,6 +315,8 @@ struct TouristStepScreen: View {
                     .tint(.red)
                 } else {
                     Button {
+                        if let original = learner.originalTouristItem(item.id, unit: unit, stepIndex: stepIndex),
+                           original.referenceReview != "practice_only" { reviewer.prewarmForPractice() }
                         audio.requestRecord()
                     } label: {
                         Label(audio.hasRecording ? "Record again" : "Record", systemImage: "mic")
@@ -347,7 +350,7 @@ struct TouristStepScreen: View {
                 .buttonStyle(.borderedProminent)
                 .disabled(!audio.usableRecording)
             }
-            Text("Recordings stay on this iPhone unless you explicitly authorize a connected pronunciation check.")
+            Text("Pronunciation review runs on this iPhone.")
                 .font(.footnote).foregroundStyle(.secondary)
         }
     }
