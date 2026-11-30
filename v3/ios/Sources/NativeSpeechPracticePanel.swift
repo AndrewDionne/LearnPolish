@@ -1,4 +1,5 @@
 import SwiftUI
+import OSLog
 
 /// Pronunciation review is a core part of both native Speak flows. A finished
 /// microphone take is automatically evaluated on the iPhone, with no account,
@@ -9,6 +10,7 @@ struct NativeSpeechPracticePanel: View {
     @Binding var feedback: NativeSpeechFeedback?
     @EnvironmentObject private var reviewer: NativeOnDevicePronunciation
 
+    private let latencyLog = Logger(subsystem: "PathToPolish", category: "PronunciationLatency")
     @State private var busy = false
     @State private var attemptedGeneration: UUID?
     @State private var message: String?
@@ -23,7 +25,7 @@ struct NativeSpeechPracticePanel: View {
                         .font(.caption).foregroundStyle(.secondary)
                 } else if let message {
                     Text(message).font(.footnote).foregroundStyle(.secondary)
-                    Button("Try pronunciation review again") { reviewRecording() }
+                    Button("Try pronunciation review again") { reviewRecording(allowRetry: true) }
                         .buttonStyle(.bordered)
                         .disabled(!audio.usableRecording)
                 } else if let feedback {
@@ -33,7 +35,7 @@ struct NativeSpeechPracticePanel: View {
                             .font(.caption).foregroundStyle(.secondary)
                     case .inconclusive(let reason):
                         Text(reason).font(.footnote).foregroundStyle(.secondary)
-                        Button("Try review again") { reviewRecording() }
+                        Button("Try review again") { reviewRecording(allowRetry: true) }
                             .buttonStyle(.bordered)
                     case .blend:
                         EmptyView()
@@ -54,12 +56,13 @@ struct NativeSpeechPracticePanel: View {
         .onDisappear { clear() }
     }
 
-    private func reviewRecording() {
+    private func reviewRecording(allowRetry: Bool = false) {
         guard !busy, audio.usableRecording,
               let file = audio.recordingURL else { return }
         let generation = audio.takeGeneration
-        guard attemptedGeneration != generation || message != nil ||
-              feedback != nil else { return }
+        guard attemptedGeneration != generation || allowRetry else { return }
+        let firstAttempt = attemptedGeneration != generation && !allowRetry
+        let stoppedAt = audio.recordingStopUptime
         attemptedGeneration = generation
         busy = true
         feedback = nil
@@ -69,6 +72,17 @@ struct NativeSpeechPracticePanel: View {
                 let result = try await reviewer.assess(item: item, recording: file)
                 guard !Task.isCancelled, audio.takeGeneration == generation else { return }
                 feedback = result
+                // Measure the first feedback publication, not manual retries.
+                // No identifiers, scores, transcripts, or recordings are logged.
+                if firstAttempt, let stoppedAt {
+                    let elapsed = Int(max(0, ProcessInfo.processInfo.systemUptime - stoppedAt) * 1000)
+                    let scored: Bool
+                    switch result {
+                    case .onDeviceRecognition, .blend: scored = true
+                    case .inconclusive: scored = false
+                    }
+                    latencyLog.info("stop_to_feedback_ms=\(elapsed, privacy: .public) scored=\(scored, privacy: .public)")
+                }
             } catch {
                 guard !Task.isCancelled, audio.takeGeneration == generation else { return }
                 message = (error as? LocalizedError)?.errorDescription ??
