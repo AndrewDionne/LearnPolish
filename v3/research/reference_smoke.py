@@ -15,6 +15,7 @@ from urllib.parse import unquote
 
 from ctc_alignment import align
 from ctc_sequence import sequence_log_probability
+from contrast_evidence import contrast_evidence
 from dictionary_coverage import dictionary, words
 from phoneme_probe import read_pcm
 
@@ -112,7 +113,9 @@ def main():
                                      "best_sequence_log_probability_per_frame": max(sequence) / len(matrix) if sequence else None,
                                      "aligned_variants": len(margins),
                                      "mean_phone_margin_range": [min(margins), max(margins)] if margins else None}
+            single_token = contrast_evidence(matrix, variants(prompt, entries, vocab, blank), vocab, blank)
             rows.append({"reference_text": prompt, "greedy_tokens": predicted,
+                         "single_token_contrasts": single_token,
                          "source_audio_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
                          "evidence_ms": round((time.perf_counter() - evidence_started) * 1000, 2),
                          "model_inference_ms": times, "unreviewed_target_probes": contrasts})
