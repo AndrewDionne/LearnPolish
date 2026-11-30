@@ -28,6 +28,12 @@ enum AudioFiles {
     @Published private(set) var takeGeneration = UUID()
     @Published var message: String?
     private(set) var recordingStopUptime: TimeInterval?
+    private var preparedPCM: [Int16]?
+
+    /// In-memory only, bound to the currently usable microphone take.
+    var preparedRecordingSamples: [Int16]? {
+        recordingURL == nil ? nil : preparedPCM
+    }
 
     var recordingURL: URL? {
         hasRecording && usableRecording && !isRecording && !isStarting ? takeURL : nil
@@ -95,6 +101,7 @@ enum AudioFiles {
         qualityTask?.cancel()
         qualityTask = nil
         recordingStopUptime = nil
+        preparedPCM = nil
         takeGeneration = UUID()
         let expected = takeGeneration
         engine.discard(file: takeURL)
@@ -151,23 +158,24 @@ enum AudioFiles {
 
     private func inspectRecording() {
         qualityTask?.cancel()
+        preparedPCM = nil
         usableRecording = false
         let expectedGeneration = takeGeneration
         let file = takeURL
         qualityTask = Task { @MainActor [weak self] in
-            let failure = await Task.detached(priority: .userInitiated) { () -> String? in
+            let prepared = await Task.detached(priority: .userInitiated) { () -> (samples: [Int16]?, failure: String?) in
                 do {
-                    _ = try PronunciationWave.make(fromRecording: file)
-                    return nil
+                    return (try PronunciationWave.preparedSamples(fromRecording: file), nil)
                 } catch {
-                    return (error as? LocalizedError)?.errorDescription
-                        ?? PronunciationAudioError.unavailable.errorDescription
+                    return (nil, (error as? LocalizedError)?.errorDescription
+                        ?? PronunciationAudioError.unavailable.errorDescription)
                 }
             }.value
             guard let self, !Task.isCancelled,
                   self.takeGeneration == expectedGeneration else { return }
-            self.usableRecording = failure == nil
-            self.message = failure
+            self.preparedPCM = prepared.samples
+            self.usableRecording = prepared.samples != nil && prepared.failure == nil
+            self.message = prepared.failure
             self.qualityTask = nil
         }
     }
