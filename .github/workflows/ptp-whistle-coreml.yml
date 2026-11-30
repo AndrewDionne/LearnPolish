@@ -1,6 +1,10 @@
 name: PTP Polish encoder Core ML research
 on:
-  pull_request:
+  # Push filters use actual changed paths, unlike PR synchronize's
+  # accumulated branch diff. Keep expensive experiments independent of
+  # unrelated native changes, and retain initial/reopened PR coverage.
+  push:
+    branches: ["**"]
     paths:
       - "v3/research/whistle_coreml.py"
       - "v3/ios/scripts/NativeAcousticParityProbe.swift"
@@ -8,6 +12,43 @@ on:
       - "v3/ios/Sources/NativeKaldiFbank.swift"
       - "v3/ios/Sources/NativePosteriorReference.swift"
       - ".github/workflows/ptp-whistle-coreml.yml"
+      - "v3/research/reference_smoke.py"
+      - "v3/research/ctc_alignment.py"
+      - "v3/research/ctc_sequence.py"
+      - "v3/research/contrast_evidence.py"
+      - "v3/research/dictionary_coverage.py"
+      - "v3/research/phoneme_probe.py"
+      - "v3/research/whistle_inference.py"
+      - "v3/research/whistle_tokenizer.py"
+      - "v3/research/posterior_reference.py"
+      - "docs/sets/**"
+      - "docs/static/**/*.mp3"
+      - "v2/content/**"
+      - "v2/frontend/scripts/prepare-content.mjs"
+      - "v2/frontend/scripts/pronunciation-segments.mjs"
+  pull_request:
+    types: [opened, reopened, ready_for_review]
+    paths:
+      - "v3/research/whistle_coreml.py"
+      - "v3/ios/scripts/NativeAcousticParityProbe.swift"
+      - "v3/ios/Sources/NativeAcousticEncoder.swift"
+      - "v3/ios/Sources/NativeKaldiFbank.swift"
+      - "v3/ios/Sources/NativePosteriorReference.swift"
+      - ".github/workflows/ptp-whistle-coreml.yml"
+      - "v3/research/reference_smoke.py"
+      - "v3/research/ctc_alignment.py"
+      - "v3/research/ctc_sequence.py"
+      - "v3/research/contrast_evidence.py"
+      - "v3/research/dictionary_coverage.py"
+      - "v3/research/phoneme_probe.py"
+      - "v3/research/whistle_inference.py"
+      - "v3/research/whistle_tokenizer.py"
+      - "v3/research/posterior_reference.py"
+      - "docs/sets/**"
+      - "docs/static/**/*.mp3"
+      - "v2/content/**"
+      - "v2/frontend/scripts/prepare-content.mjs"
+      - "v2/frontend/scripts/pronunciation-segments.mjs"
   workflow_dispatch:
 permissions:
   contents: read
