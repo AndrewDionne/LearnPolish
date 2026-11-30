@@ -10,6 +10,8 @@ import math
 from pathlib import Path
 import unicodedata
 
+from dictionary_coverage import words
+
 
 def percentile(values, p):
     values = sorted(values)
@@ -42,7 +44,11 @@ def summarize(records):
             raise ValueError("Unapproved recording provenance")
         seen.add(key)
         speakers[speaker].add(split)
-        targets[target].add(split)
+        lexical_words = words(target)
+        if not lexical_words:
+            raise ValueError("Expected a lexical target containing Polish words")
+        for word in lexical_words:
+            targets[word].add(split)
         probes = row["probes"]
         current = set(probes)
         if not current or (engines is not None and current != engines):
@@ -68,7 +74,7 @@ def summarize(records):
             warm = [run["total_ms"] for run in runs[1:]]
             if warm:
                 group["warm"].append(percentile(warm, .5))
-            if first["evidence"] is not None:
+            if first["evidence"]:
                 group["aligned"] += 1
     if any(len(s) > 1 for s in (*speakers.values(), *targets.values())):
         raise ValueError("Speaker or lexical-target leakage between corpus splits")
