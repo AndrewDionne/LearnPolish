@@ -26,6 +26,8 @@ from whistle_tokenizer import recover
 REVISION = "1d423046de603e89d7b16a8bc98f2721510f0f5c"
 CAT_REVISION = "1b77bc21f7a5faac5e47f6bc4445f23ebf0e0633"
 WEIGHTS_SHA = "dbfbdfa7c15cae04acd9151da7ddee28774c0578a54f4c0cf35989b46e16e2a8"
+SOURCE_BLOBS = {"layer":"73c1f20826f777511ca8cc62f41b4839ca90997a",
+                "encoder":"0b09865b629f36b06e6044cb0de0b72847cae9ee"}
 EXPECTED_CONFIG = {"num_cells":14,"idim":80,"hdim":512,"conv":"vgg2l",
                    "num_heads":4,"kernel_size":15,"num_classes":37}
 
@@ -47,6 +49,10 @@ def load_encoder(source, config, weights):
     package.__path__ = [str(source.resolve())]
     sys.modules[package.__name__] = package
     for name in ("layer", "encoder"):
+        raw = (source / (name + ".py")).read_bytes()
+        identity = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
+        if identity != SOURCE_BLOBS[name]:
+            raise ValueError("Upstream encoder source digest mismatch: " + name)
         spec = importlib.util.spec_from_file_location(
             package.__name__ + "." + name, source / (name + ".py"))
         module = importlib.util.module_from_spec(spec)
@@ -94,6 +100,7 @@ def main():
     p.add_argument("--model-dir", type=Path, required=True)
     p.add_argument("--cat-source", type=Path, required=True)
     p.add_argument("--manifest", type=Path, required=True)
+    p.add_argument("--tokenizer", type=Path, help="Explicit validated tokenizer paired to this checkpoint")
     args = p.parse_args()
     import torch
     import torchaudio
@@ -102,12 +109,12 @@ def main():
     import wave
     torch.set_num_threads(2)
     started = time.perf_counter()
-    lexicon = recover((args.model_dir/"tokenizer_mul10.tknz").read_bytes())
+    lexicon = recover(args.tokenizer.read_bytes()) if args.tokenizer else None
     config = json.loads((args.model_dir/"config.json").read_text())
     model = load_encoder(args.cat_source, config, args.model_dir/"best-3.pt")
     load_ms = (time.perf_counter()-started)*1000
-    reverse = {v:k for k,v in lexicon["units"].items()}
-    blank = lexicon["blank"]
+    reverse = {v:k for k,v in lexicon["units"].items()} if lexicon else {}
+    blank = lexicon["blank"] if lexicon else 0
     manifest = json.loads(args.manifest.read_text())
     samples = select(manifest, args.manifest.parent, PROMPTS + CONTRAST_PROMPTS)
     reports = {}
@@ -149,21 +156,24 @@ def main():
                 previous=None
                 for token in matrix_tensor.argmax(dim=-1).tolist():
                     if token != previous and token != blank:
-                        prediction.append(reverse[token])
+                        prediction.append(reverse[token] if lexicon else token)
                     previous=token
                 wrong="nie" if prompt=="tak" else "tak"
                 evidence_started=time.perf_counter()
-                targets={target:probe(matrix,target_ids(target,lexicon),blank) for target in (prompt,wrong)}
-                row={"reference_text":prompt,"source_audio_sha256":sha(path),"greedy_tokens":prediction,
-                     "target_tokens":[reverse[i] for i in (target_ids(prompt,lexicon) or [])],
+                targets={target:probe(matrix,target_ids(target,lexicon),blank) for target in (prompt,wrong)} if lexicon else {}
+                row={"reference_text":prompt,"source_audio_sha256":sha(path),
+                     "greedy_tokens":prediction if lexicon else None,
+                     "unlabelled_argmax_classes":prediction if lexicon is None else None,
+                     "target_tokens":[reverse[i] for i in (target_ids(prompt,lexicon) or [])] if lexicon else None,
                      "feature_ms":round(feature_ms,2),"model_inference_ms":times,
                      "evidence_ms":round((time.perf_counter()-evidence_started)*1000,2),
                      "unreviewed_target_probes":targets}
                 reports.setdefault(mode,[]).append(row)
     for mode,rows in reports.items():
-        print(json.dumps({"status":"REAL_REFERENCE_SMOKE_RESEARCH_ONLY",
+        print(json.dumps({"status":"REAL_REFERENCE_SMOKE_RESEARCH_ONLY" if lexicon else "WHISTLE_UNLABELLED_ENCODER_RESEARCH_ONLY",
                          "model_revision":REVISION+":"+mode,"cat_revision":CAT_REVISION,
                          "frontend_training_parity_verified":False,
+                         "tokenizer_identity_established":lexicon is not None,
                          "model_load_ms":load_ms,"cpu_threads":2,
                          "samples":[r for r in rows if r["reference_text"] in PROMPTS],
                          "contrast_samples":[r for r in rows if r["reference_text"] in CONTRAST_PROMPTS],
