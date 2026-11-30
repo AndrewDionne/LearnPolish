@@ -158,12 +158,13 @@ struct GuidedPracticeScreen: View {
                                 if feedback == nil {
                                     focusedPolish(current)
                                         .font(.largeTitle.weight(.semibold))
+                                    Text(current.english).font(.title3)
+                                        .foregroundStyle(.secondary)
                                 } else {
-                                    NativeSpeechWord(polish: current.polish, feedback: feedback)
+                                    NativeSpeechWord(polish: current.polish, feedback: feedback,
+                                                     meaning: current.english)
                                         .font(.largeTitle.weight(.semibold))
                                 }
-                                Text(current.english).font(.title3)
-                                    .foregroundStyle(.secondary)
                             } else {
                                 focusedPolish(current)
                                     .font(.largeTitle.weight(.semibold))
