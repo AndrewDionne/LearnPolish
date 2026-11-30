@@ -53,6 +53,7 @@ struct NativeFocusedAssessmentSession: View {
     @State private var reviewedGeneration: UUID?
     @State private var answered = 0
     @State private var correct = 0
+    @EnvironmentObject private var reviewer: NativeOnDevicePronunciation
     @StateObject private var audio = NativeAudio()
     @EnvironmentObject private var learner: LocalLearningStore
     @Environment(\.dismiss) private var dismiss
@@ -198,6 +199,7 @@ struct NativeFocusedAssessmentSession: View {
             .buttonStyle(.borderedProminent).tint(.red)
         } else if !audio.usableRecording {
             Button {
+                reviewer.prewarmForPractice()
                 audio.requestRecord()
             } label: {
                 Label(audio.hasRecording ? "Record again" : "Record", systemImage: "mic")
