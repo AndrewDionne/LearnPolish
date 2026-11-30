@@ -62,7 +62,7 @@ struct NativeSpeechPracticePanel: View {
 
     private func reviewRecording(allowRetry: Bool = false) {
         guard !busy, audio.usableRecording,
-              let file = audio.recordingURL else { return }
+              let take = audio.preparedRecognitionTake else { return }
         let generation = audio.takeGeneration
         guard attemptedGeneration != generation || allowRetry else { return }
         let firstAttempt = attemptedGeneration != generation && !allowRetry
@@ -75,7 +75,7 @@ struct NativeSpeechPracticePanel: View {
         onReviewPhase?(generation, false)
         request = Task { @MainActor in
             do {
-                let result = try await reviewer.assess(item: item, recording: file)
+                let result = try await reviewer.assess(item: item, take: take)
                 guard !Task.isCancelled, audio.takeGeneration == generation else { return }
                 feedback = result
                 // Measure the first feedback publication, not manual retries.
