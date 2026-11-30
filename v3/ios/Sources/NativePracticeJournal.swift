@@ -17,10 +17,15 @@ struct NativePracticeEvent: Codable, Identifiable, Equatable {
         case vocabularyRecall
         case readingRecall
         case listeningRecall
+        case pronunciationRecall
+
+        // An explicitly recorded focused speaking test is provenance, not
+        // an objective answer or an acoustic correctness assessment.
+        var isObjectiveAnswer: Bool { self != .pronunciationRecall }
 
         var isFocusedRecall: Bool {
             switch self {
-            case .vocabularyRecall, .readingRecall, .listeningRecall: return true
+            case .vocabularyRecall, .readingRecall, .listeningRecall, .pronunciationRecall: return true
             case .matching, .dialogue: return false
             }
         }
@@ -40,6 +45,9 @@ struct NativePracticeEvent: Codable, Identifiable, Equatable {
                     item.referenceReview != "practice_only"
             case .listeningRecall:
                 return mode == .listen && lesson.kind == "vocabulary" &&
+                    item.audio != nil && item.referenceReview != "practice_only"
+            case .pronunciationRecall:
+                return mode == .speak && lesson.kind == "vocabulary" &&
                     item.audio != nil && item.referenceReview != "practice_only"
             }
         }
@@ -191,7 +199,7 @@ struct NativePracticeJournal: Codable {
             record.attempts += 1
             record.lastAttempt = event.at
             if event.outcome == .understood { record.completed += 1 }
-            if event.evidence != nil {
+            if event.evidence?.isObjectiveAnswer == true {
                 record.objectiveAttempts = (record.objectiveAttempts ?? 0) + 1
                 // Preserve measured wrong answers as zero, including on
                 // authorized journal replay / future linked-device merge.
