@@ -404,6 +404,7 @@ struct LessonScreen: View {
                 } else {
                     Button {
                         if item.referenceReview != "practice_only" { reviewer.prewarmForPractice() }
+                        audio.modelReadyForTiming = { [weak reviewer] in reviewer?.preparationPhase == .ready }
                         audio.requestRecord()
                     } label: {
                         Label(audio.hasRecording ? "Record again" : "Record", systemImage: "mic")
