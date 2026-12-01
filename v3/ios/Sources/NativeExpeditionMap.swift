@@ -15,6 +15,16 @@ struct NativeExpeditionMap: Decodable {
         let labelY: Int
         var id: String { chapterID }
     }
+    struct Layers: Decodable {
+        struct River: Decodable { let name: String; let points: [Point] }
+        struct Lake: Decodable { let name: String; let rings: [[Point]] }
+        struct Settlement: Decodable { let name: String; let point: Point }
+        let source: String
+        let rivers: [River]
+        let lakes: [Lake]
+        let settlements: [Settlement]
+    }
+    let layers: Layers?
     let schemaVersion: Int
     let regionID: String
     let name: String
@@ -35,8 +45,18 @@ struct NativeExpeditionMap: Decodable {
               (map.rings.flatMap { $0 } + map.destinations.map(\.point)).allSatisfy({
                   $0.x.isFinite && $0.y.isFinite &&
                   (0...map.width).contains($0.x) && (0...map.height+0.1).contains($0.y)
-              }) else { return nil }
+              }), map.validLayers else { return nil }
         return map
+    }
+
+    private var validLayers: Bool {
+        guard let layers else { return true }
+        let points = layers.rivers.flatMap(\.points) + layers.lakes.flatMap { $0.rings.flatMap { $0 } }
+            + layers.settlements.map(\.point)
+        return layers.rivers.count <= 100 && layers.lakes.count <= 100 &&
+            layers.settlements.count <= 100 && points.count <= 15_000 &&
+            points.allSatisfy { $0.x.isFinite && $0.y.isFinite &&
+                abs($0.x) < 100_000 && abs($0.y) < 100_000 }
     }
 
     struct Stop: Identifiable {
@@ -98,6 +118,28 @@ struct NativeMazowieckieExpeditionView: View {
                                 outline.closeSubpath()
                             }
                             context.fill(outline,with:.color(Color(red:0.88,green:0.91,blue:0.85)),style:FillStyle(eoFill:true))
+                            if let layers = map.layers {
+                                var geography = context
+                                geography.clip(to:outline,style:FillStyle(eoFill:true))
+                                let water = Color(red:0.42,green:0.63,blue:0.68)
+                                for river in layers.rivers {
+                                    let line = shape(river.points,origin:origin,scale:scale)
+                                    geography.stroke(line,with:.color(water.opacity(0.7)),
+                                        style:StrokeStyle(lineWidth:1.3,lineCap:.round,lineJoin:.round))
+                                }
+                                for lake in layers.lakes {
+                                    var polygon = Path()
+                                    for ring in lake.rings {
+                                        polygon.addPath(shape(ring,origin:origin,scale:scale,closed:true))
+                                    }
+                                    geography.fill(polygon,with:.color(water.opacity(0.6)),style:FillStyle(eoFill:true))
+                                }
+                                for place in layers.settlements {
+                                    let p = screen(place.point,origin:origin,scale:scale)
+                                    geography.fill(Path(ellipseIn:CGRect(x:p.x-2,y:p.y-2,width:4,height:4)),
+                                                   with:.color(Color(red:0.34,green:0.36,blue:0.33).opacity(0.6)))
+                                }
+                            }
                             context.stroke(outline,with:.color(Color(red:0.36,green:0.41,blue:0.36)),lineWidth:1.2)
                             for index in stops.indices.dropFirst() {
                                 var leg = Path()
@@ -159,10 +201,19 @@ struct NativeMazowieckieExpeditionView: View {
                     }.padding().frame(maxWidth:.infinity,alignment:.leading)
                         .background(.thinMaterial,in:RoundedRectangle(cornerRadius:16))
                 }
-                Text("Learning route, not a road map. Boundary: Polska GeoJSON, Piotr Patrzyk (MIT).")
+                Text("Learning route, not a road map. Boundary: Polska GeoJSON (MIT); waterways and settlements: Natural Earth (public domain).")
                     .font(.caption2).foregroundStyle(.secondary)
             }
         }
+    }
+
+    private func shape(_ points:[NativeExpeditionMap.Point],origin:CGPoint,scale:CGFloat,closed:Bool=false) -> Path {
+        var path = Path()
+        guard let first = points.first else { return path }
+        path.move(to:screen(first,origin:origin,scale:scale))
+        for point in points.dropFirst() { path.addLine(to:screen(point,origin:origin,scale:scale)) }
+        if closed { path.closeSubpath() }
+        return path
     }
 
     private func screen(_ point:NativeExpeditionMap.Point,origin:CGPoint,scale:CGFloat) -> CGPoint {
