@@ -55,6 +55,50 @@ import XCTest
         }
     }
 
+    func testEarRoundRequiresPlaybackAndRejectsStaleCallbacksAndDuplicateAnswers() throws {
+        let studio = try NativeSoundStudio.load(lessons: CatalogLoader.load())
+        let lesson = try XCTUnwrap(studio.soundLessons.first)
+        let cards = lesson.questions
+        let allowed = Set(lesson.groups.map(\.id))
+        let first = try XCTUnwrap(cards.first)
+        let expected = try XCTUnwrap(first.groupId)
+        let wrong = try XCTUnwrap(allowed.first { $0 != expected })
+        var round = NativeSoundEarRound(questions: cards)
+        let original = round.generation
+        XCTAssertFalse(round.answer(expected, allowedGroups: allowed))
+        round.playbackStarted(success: false, generation: original)
+        XCTAssertFalse(round.heard)
+        round.advance()
+        XCTAssertEqual(round.position, 0)
+        round.playbackStarted(success: true, generation: original)
+        XCTAssertFalse(round.answer("unknown", allowedGroups: allowed))
+        XCTAssertTrue(round.answer(wrong, allowedGroups: allowed))
+        XCTAssertFalse(round.answer(expected, allowedGroups: allowed))
+        XCTAssertEqual(round.answered, 1)
+        XCTAssertEqual(round.correct, 0)
+        XCTAssertEqual(round.missed.map(\.id), [first.id])
+        round.advance()
+        XCTAssertEqual(round.position, 1)
+        round.playbackStarted(success: true, generation: original)
+        XCTAssertFalse(round.heard)
+        XCTAssertNil(round.choice)
+        while let card = round.current {
+            round.playbackStarted(success: true, generation: round.generation)
+            XCTAssertTrue(round.answer(try XCTUnwrap(card.groupId), allowedGroups: allowed))
+            round.advance()
+        }
+        XCTAssertTrue(round.finished)
+        XCTAssertEqual(round.answered,cards.count)
+        XCTAssertEqual(round.correct,cards.count-1)
+        var retry = NativeSoundEarRound(questions: round.missed)
+        retry.playbackStarted(success: true, generation: retry.generation)
+        XCTAssertTrue(retry.answer(expected, allowedGroups: allowed))
+        retry.advance()
+        XCTAssertTrue(retry.finished)
+        XCTAssertEqual(retry.correct,1)
+        XCTAssertTrue(retry.missed.isEmpty)
+    }
+
     func testBrowsingAndSoundEarQuizCannotAwardXPOrAdvanceCourse() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
