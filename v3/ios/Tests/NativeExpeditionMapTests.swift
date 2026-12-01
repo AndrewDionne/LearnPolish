@@ -109,4 +109,10 @@ import XCTest
         XCTAssertEqual(learner.expeditionStops.filter(\.complete).count,0)
     }
 
+    func testRegionalCompletionRequiresEntireNonemptyJourney() {
+        XCTAssertEqual(NativeExpeditionJourneyStatus(total:0,covered:0),.unavailable)
+        XCTAssertEqual(NativeExpeditionJourneyStatus(total:35,covered:34),.travelling)
+        XCTAssertEqual(NativeExpeditionJourneyStatus(total:35,covered:35),.completed)
+    }
+
 }

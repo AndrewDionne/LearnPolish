@@ -285,6 +285,13 @@ struct NativeMazowieckieExpeditionView: View {
                         .font(.headline).foregroundStyle(NativeExpeditionInk.completed)
                     Text("All Journey 1 activities covered. Keep practising familiar material.")
                         .font(.subheadline).foregroundStyle(.secondary)
+                    if compact {
+                        Button {
+                            navigation.tab = .expedition
+                        } label: {
+                            Label("View Poland",systemImage:"map").frame(maxWidth:.infinity)
+                        }.buttonStyle(.borderedProminent).tint(NativeExpeditionInk.completed)
+                    }
                     Button("Continue reviewing") {
                         navigation.openPractice(.adaptiveJourney(afterNodeID:nil))
                     }.buttonStyle(.bordered)
@@ -306,13 +313,14 @@ struct NativeMazowieckieExpeditionView: View {
                 }
                 // Larger towns offer a short, real formative review after
                 // the associated set is covered. Never a required gate.
-                if let milestone = selected, milestone.complete, milestone.destination.milestone {
+                if let milestone = (selected?.destination.milestone == true && selected?.complete == true ? selected : last),
+                   milestone.complete, milestone.destination.milestone {
                     let review = cards(anchor:milestone.id,kinds:[.reading,.listening,.vocabulary,.writtenRecall,.spokenRecall])
                     if !review.isEmpty {
                         Button {
                             extraReview = .init(title:milestone.destination.name + " · Milestone review",cards:review)
                         } label: {
-                            Label("Milestone review",systemImage:"flag.checkered")
+                            Label(milestone.destination.name + " · Milestone review",systemImage:"flag.checkered")
                                 .frame(maxWidth:.infinity,alignment:.leading)
                         }.buttonStyle(.bordered)
                     }
@@ -329,9 +337,13 @@ struct NativeMazowieckieExpeditionView: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Button("Explore") {
-                            extraReview = .init(title:branch.name + " · " + branch.kind.title,cards:review)
-                        }.buttonStyle(.bordered).disabled(review.isEmpty)
+                        if review.isEmpty {
+                            Text("More practice needed").font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            Button("Explore") {
+                                extraReview = .init(title:branch.name + " · " + branch.kind.title,cards:review)
+                            }.buttonStyle(.bordered)
+                        }
                     }
                 }
                 if !compact {

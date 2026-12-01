@@ -128,15 +128,99 @@ struct RegionOutline: Shape {
     }
 }
 
+/// One voivodeship per fully authored learning journey. A region can
+/// never be completed through XP or by a partial/unavailable curriculum.
+enum NativeExpeditionJourneyStatus: Equatable {
+    case unavailable, travelling, completed
+
+    init(total:Int, covered:Int) {
+        if total <= 0 { self = .unavailable }
+        else if covered >= total { self = .completed }
+        else { self = .travelling }
+    }
+}
+
+struct NativePolandJourneyOverview: View {
+    let regions: [PolandRegion]
+    let status: NativeExpeditionJourneyStatus
+    let openMazowieckie: () -> Void
+
+    var body: some View {
+        VStack(alignment:.leading,spacing:12) {
+            Text("Path through Poland").font(.title2.bold())
+            GeometryReader { proxy in
+                ZStack {
+                    RoundedRectangle(cornerRadius:18)
+                        .fill(Color(red:0.97,green:0.97,blue:0.96))
+                    ForEach(regions) { region in
+                        let active = region.id == "mazowieckie" && status != .unavailable
+                        let outline = RegionOutline(definition:region.path)
+                        outline.fill(active ? (status == .completed ? NativeExpeditionInk.completed :
+                            NativeExpeditionInk.next) : Color.gray.opacity(0.20))
+                            .overlay { outline.stroke(Color.gray.opacity(0.7),lineWidth:0.7) }
+                            .contentShape(outline)
+                            .onTapGesture {
+                                if active { openMazowieckie() }
+                            }
+                            .accessibilityLabel(region.name)
+                            .accessibilityValue(active ? (status == .completed ? "Journey completed" :
+                                "Current journey") : "Future journey")
+                            .accessibilityAddTraits(active ? .isButton : [])
+                    }
+                }
+                .frame(width:proxy.size.width,height:proxy.size.height)
+            }
+            .aspectRatio(585.0/555.0,contentMode:.fit)
+            if status != .unavailable {
+                Button(action:openMazowieckie) {
+                    HStack {
+                        Image(systemName:status == .completed ? "checkmark.circle.fill" : "location.circle.fill")
+                            .foregroundStyle(status == .completed ? NativeExpeditionInk.completed :
+                                Color(red:0.60,green:0.40,blue:0.01))
+                        VStack(alignment:.leading,spacing:3) {
+                            Text("Mazowieckie").font(.headline)
+                            Text(status == .completed ? "Journey 1 completed" : "Journey 1 · In progress")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName:"arrow.right")
+                    }
+                    .frame(maxWidth:.infinity,alignment:.leading)
+                }.buttonStyle(.bordered)
+            }
+            Text("Next voivodeship")
+                .font(.headline)
+            Text("The next region will open with its complete learning journey. Existing optional lessons remain available in the Library.")
+                .font(.subheadline).foregroundStyle(.secondary)
+        }
+    }
+}
+
 struct PolandExpeditionView: View {
     @EnvironmentObject private var learner: LocalLearningStore
+    @State private var overviewChoice: Bool?
+    private var status: NativeExpeditionJourneyStatus {
+        .init(total:learner.expeditionStops.count,
+              covered:learner.expeditionStops.filter(\.complete).count)
+    }
+    private var showingPoland: Bool { overviewChoice ?? (status == .completed) }
     private var expedition: LocalExpedition { learner.expedition }
     private var regions: [PolandRegion] { learner.regions }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                NativeMazowieckieExpeditionView()
+                Picker("Map scale",selection:Binding(
+                    get:{ showingPoland },set:{ overviewChoice = $0 })) {
+                    Text("Mazowieckie").tag(false)
+                    Text("Poland").tag(true)
+                }.pickerStyle(.segmented)
+                if showingPoland {
+                    NativePolandJourneyOverview(regions:regions,status:status,
+                        openMazowieckie:{ overviewChoice = false })
+                } else {
+                    NativeMazowieckieExpeditionView()
+                }
                 Divider()
                 DisclosureGroup("Original XP expedition") {
                 HStack {
