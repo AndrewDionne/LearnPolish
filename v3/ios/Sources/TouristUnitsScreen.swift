@@ -314,10 +314,9 @@ struct TouristStepScreen: View {
                     .tint(.red)
                 } else {
                     Button {
-                        if let original = learner.originalTouristItem(item.id, unit: unit, stepIndex: stepIndex),
-                           original.referenceReview != "practice_only" { reviewer.prewarmForPractice() }
-                        audio.modelReadyForTiming = { [weak reviewer] in reviewer?.preparationPhase == .ready }
-                        audio.requestRecord()
+                        let original = learner.originalTouristItem(item.id, unit: unit, stepIndex: stepIndex)
+                        audio.requestPronunciationRecord(reviewer: reviewer,
+                            eligible: original.map { $0.referenceReview != "practice_only" } ?? false)
                     } label: {
                         Label(audio.hasRecording ? "Record again" : "Record", systemImage: "mic")
                     }
