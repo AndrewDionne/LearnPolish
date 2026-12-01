@@ -8,7 +8,7 @@ struct NativePronunciationTimingScreen: View {
 
     var body: some View {
         List {
-            Section("Stop to first review") {
+            Section("Stopped takes") {
                 Text("Record in a normal Speak exercise, then return here. Results stay in memory until the app closes or you reset them.")
                     .font(.footnote).foregroundStyle(.secondary)
                 LabeledContent("Model", value: phase)
@@ -19,7 +19,7 @@ struct NativePronunciationTimingScreen: View {
                 Button("Reset timing samples", role: .destructive) { reviewer.resetTiming() }
                     .disabled(reviewer.timing.samples.isEmpty)
             } footer: {
-                Text("Last 40 completed first reviews. Timing includes take preparation and recognition, up to feedback publication, not screen rendering. Cancelled, quality-rejected and retried reviews are excluded. Percentiles use scored reviews only; small samples are exploratory.")
+                Text("Last 40 completed first outcomes for reviewable takes, including capture and quality rejections. Timing ends at rejection or feedback publication, not screen rendering. Cancelled, abandoned, practice-only and retried takes are excluded. Percentiles use scored reviews only; small samples are exploratory.")
             }
         }
         .navigationTitle("Pronunciation timing")
@@ -42,10 +42,19 @@ struct NativePronunciationTimingScreen: View {
     private func timingSection(_ title: String, warm: Bool) -> some View {
         let result = reviewer.timing.summary(warm: warm)
         return Section(title) {
-            LabeledContent("Completed reviews", value: String(result.attempts))
+            LabeledContent("Completed outcomes", value: String(result.attempts))
             LabeledContent("Scored", value: String(result.scored))
             LabeledContent("Inconclusive", value: String(result.inconclusive))
-            LabeledContent("Failed", value: String(result.failed))
+            LabeledContent("Recognition failed", value: String(result.failed))
+            LabeledContent("Capture failed", value: String(result.captureFailed))
+            LabeledContent("Quality rejected", value: String(result.qualityRejected))
+            if result.qualityRejected > 0 {
+                LabeledContent("Duration", value: String(result.rejectionCounts[.duration, default: 0]))
+                LabeledContent("Silence", value: String(result.rejectionCounts[.silence, default: 0]))
+                LabeledContent("Clipping", value: String(result.rejectionCounts[.clipping, default: 0]))
+                LabeledContent("Format", value: String(result.rejectionCounts[.format, default: 0]))
+                LabeledContent("Unavailable", value: String(result.rejectionCounts[.unavailable, default: 0]))
+            }
             LabeledContent("Median", value: milliseconds(result.scoredP50))
             LabeledContent("95th percentile", value: milliseconds(result.scoredP95))
         }
