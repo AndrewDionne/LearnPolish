@@ -500,7 +500,7 @@ struct NativeMazowieckieExpeditionView: View {
                         }
                     }
                     if !map.branches.isEmpty {
-                        DisclosureGroup("Optional side trips · \(availableBranches(map).count)/\(map.branches.count) reached") {
+                        DisclosureGroup("Optional side trips · \(availableBranches(map).count)/\(map.branches.count) unlocked") {
                             ForEach(map.branches) { branch in
                                 let reached = availableBranches(map).contains { $0.id == branch.id }
                                 Button { selectBranch(branch) } label: {
