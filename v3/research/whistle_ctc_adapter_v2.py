@@ -97,7 +97,11 @@ def main():
                    help='New disjoint lexical contrast evaluation; old reserve is not a new test')
     p.add_argument('--contrast-dev-archive', type=Path,
                    help='Evaluate fixed W20 winner on a new public dev shard, excluding W20 samples')
+    p.add_argument('--counterfactual', action='store_true',
+                   help='Evaluate hypothetical one-phone substitutions on new dev words')
     args=p.parse_args()
+    if args.counterfactual and not args.contrast_dev_archive:
+        p.error('--counterfactual requires --contrast-dev-archive')
     if args.contrast_dev_archive and not args.minimal_pairs:
         p.error('--contrast-dev-archive requires --minimal-pairs')
     import torch
@@ -136,6 +140,9 @@ def main():
     if set(selected["reserved"])&set(sum(prior_words.values(),[])+list(PROMPTS+CONTRAST_PROMPTS)):
         raise ValueError("Prior cohort word leakage")
     contrast_pairs=[]
+    counterfactual_groups=[]
+    counterfactual_inventory=[]
+    usable_contrast_speakers=defaultdict(set)
     if args.minimal_pairs:
         from whistle_minimal_pairs import metadata as contrast_metadata, CAP
         from whistle_cross_recording import metadata as prior_retrieval_metadata
@@ -162,18 +169,29 @@ def main():
             excluded_speakers.update(s for pool in contrast_pools.values() for s in pool)
             from whistle_minimal_pairs import available_audio_keys, PRIORITY_CONTRASTS
             available=available_audio_keys(args.contrast_dev_archive)
-            lookup,contrast_pairs=contrast_metadata(args.splits,entries,excluded_words,
-                excluded_speakers,potential_phones,split_name="dev",
-                contrasts=PRIORITY_CONTRASTS,available_keys=available)
-            if not contrast_pairs:
-                print(json.dumps({**base,"status":"INSUFFICIENT_NEW_PRIORITY_CONTRAST_METADATA",
-                    "available_archive_clips":len(available),
-                    "dev_archive_sha256":sha(args.contrast_dev_archive)}))
-                return
+            if args.counterfactual:
+                from whistle_counterfactual import metadata as counterfactual_metadata
+                lookup,counterfactual_groups,counterfactual_inventory=counterfactual_metadata(
+                    args.splits,entries,excluded_words,excluded_speakers,potential_phones,available)
+                if not counterfactual_groups:
+                    print(json.dumps({**base,"status":"INSUFFICIENT_COUNTERFACTUAL_METADATA",
+                        "available_archive_clips":len(available),"inventory":counterfactual_inventory,
+                        "dev_archive_sha256":sha(args.contrast_dev_archive)}))
+                    return
+            else:
+                lookup,contrast_pairs=contrast_metadata(args.splits,entries,excluded_words,
+                    excluded_speakers,potential_phones,split_name="dev",
+                    contrasts=PRIORITY_CONTRASTS,available_keys=available)
+                if not contrast_pairs:
+                    print(json.dumps({**base,"status":"INSUFFICIENT_NEW_PRIORITY_CONTRAST_METADATA",
+                        "available_archive_clips":len(available),
+                        "dev_archive_sha256":sha(args.contrast_dev_archive)}))
+                    return
             contrast_pools,counts=cohort([args.contrast_dev_archive],lookup,caps={"contrast":CAP})
         if any(s in excluded_speakers for pool in contrast_pools.values() for s in pool):
             raise ValueError("New contrast speaker leakage")
-        selected["contrast"]=[w for a,b,_ in contrast_pairs for w in (a,b)]
+        selected["contrast"]=([row[0] for _,_,left,right in counterfactual_groups for row in left+right]
+            if args.counterfactual else [w for a,b,_ in contrast_pairs for w in (a,b)])
         if set(selected["contrast"])&excluded_words:
             raise ValueError("New contrast lexical leakage")
         pools.update(contrast_pools)
@@ -190,7 +208,7 @@ def main():
             # contributes only to the identity exclusion above.
             if args.minimal_pairs and split=='reserved': continue
             for word in selected[split]:
-                for _,suffix,data in pools[(word,split)].values():
+                for speaker,(_,suffix,data) in pools[(word,split)].items():
                     path=Path(tmp)/("source"+suffix)
                     path.write_bytes(data)
                     subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),"-nostdin","-v","error","-y",
@@ -225,6 +243,7 @@ def main():
                         missing[split]+=1
                         continue
                     rows[split].append((word,z,h))
+                    if split=="contrast": usable_contrast_speakers[word].add(speaker)
     support={s:{"recordings":len(part),"words":len({w for w,_,_ in part}),
                 "unusable_recordings":missing[s]} for s,part in rows.items()}
     if any(support[s]["words"]<MINIMUM[s] for s in CAPS if not (args.minimal_pairs and s=="reserved")):
@@ -321,8 +340,14 @@ def main():
         def predict(row):
             with torch.no_grad():
                 return F.log_softmax(chosen(feature(row)),dim=-1).tolist()
-        evidence=summarize(contrast_pairs,rows['contrast'],ids,predict)
-        print(json.dumps({**base,'status':'NEW_MINIMAL_PAIR_RESEARCH_ONLY',
+        if args.counterfactual:
+            from whistle_counterfactual import summarize as summarize_counterfactual
+            evidence=summarize_counterfactual(counterfactual_groups,rows['contrast'],vocab,predict,
+                                             usable_contrast_speakers)
+        else:
+            evidence=summarize(contrast_pairs,rows['contrast'],ids,predict)
+        print(json.dumps({**base,'status':'COUNTERFACTUAL_PHONE_PREFERENCE_RESEARCH_ONLY' if args.counterfactual else 'NEW_MINIMAL_PAIR_RESEARCH_ONLY',
+            'counterfactual_inventory':counterfactual_inventory if args.counterfactual else None,
             'speaker_disjoint_from_prior_sampled_cohorts':True,
             'contrast_split':'dev' if args.contrast_dev_archive else 'test',
             'excluded_w20':bool(args.contrast_dev_archive),
