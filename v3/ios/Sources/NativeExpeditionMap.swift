@@ -79,10 +79,48 @@ struct NativeExpeditionMap: Decodable {
     }
 }
 
+/// Keep the geographic transform and its pan limits independent of game
+/// progression. Marker hit targets stay constant screen size.
+struct NativeExpeditionViewport {
+    let size: CGSize
+    let mapWidth: CGFloat
+    let mapHeight: CGFloat
+    let zoom: CGFloat
+    let pan: CGSize
+    private let padding: CGFloat = 38
+
+    var fitScale: CGFloat {
+        min(max(1,size.width-2*padding)/mapWidth,max(1,size.height-2*padding)/mapHeight)
+    }
+    var scale: CGFloat { fitScale * min(4,max(1,zoom)) }
+    func clampedPan(_ proposed:CGSize) -> CGSize {
+        let horizontal = max(0,(mapWidth*scale-max(1,size.width-2*padding))/2)
+        let vertical = max(0,(mapHeight*scale-max(1,size.height-2*padding))/2)
+        return CGSize(width:min(horizontal,max(-horizontal,proposed.width)),
+                      height:min(vertical,max(-vertical,proposed.height)))
+    }
+    var origin: CGPoint {
+        let offset = clampedPan(pan)
+        return CGPoint(x:(size.width-mapWidth*scale)/2+offset.width,
+                       y:(size.height-mapHeight*scale)/2+offset.height)
+    }
+    func point(_ p:NativeExpeditionMap.Point) -> CGPoint {
+        CGPoint(x:origin.x+CGFloat(p.x)*scale,y:origin.y+CGFloat(p.y)*scale)
+    }
+    func centered(on p:NativeExpeditionMap.Point) -> CGSize {
+        clampedPan(CGSize(width:(mapWidth/2-CGFloat(p.x))*scale,
+                          height:(mapHeight/2-CGFloat(p.y))*scale))
+    }
+}
+
 struct NativeMazowieckieExpeditionView: View {
     @EnvironmentObject private var learner: LocalLearningStore
     @EnvironmentObject private var navigation: LearningNavigation
     @State private var selectedID: String?
+    @State private var zoom: CGFloat = 1
+    @State private var pan: CGSize = .zero
+    @GestureState private var translation: CGSize = .zero
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let visited = Color(red:0.20,green:0.49,blue:0.36)
     private let current = Color(red:0.68,green:0.46,blue:0.12)
 
@@ -102,11 +140,11 @@ struct NativeMazowieckieExpeditionView: View {
                 Text("Discover Poland as you learn.").font(.subheadline).foregroundStyle(.secondary)
                 GeometryReader { proxy in
                     let size = proxy.size
-                    let pad: CGFloat = 38
-                    let scale = min(max(1,size.width-2*pad)/CGFloat(map.width),
-                                    max(1,size.height-2*pad)/CGFloat(map.height))
-                    let origin = CGPoint(x:(size.width-CGFloat(map.width)*scale)/2,
-                                         y:(size.height-CGFloat(map.height)*scale)/2)
+                    let viewport = NativeExpeditionViewport(size:size,mapWidth:CGFloat(map.width),
+                        mapHeight:CGFloat(map.height),zoom:zoom,
+                        pan:CGSize(width:pan.width+translation.width,height:pan.height+translation.height))
+                    let scale = viewport.scale
+                    let origin = viewport.origin
                     ZStack {
                         RoundedRectangle(cornerRadius:20).fill(Color(red:0.95,green:0.94,blue:0.90))
                         Canvas { context,_ in
@@ -145,11 +183,32 @@ struct NativeMazowieckieExpeditionView: View {
                                 var leg = Path()
                                 leg.move(to:screen(stops[index-1].destination.point,origin:origin,scale:scale))
                                 leg.addLine(to:screen(stops[index].destination.point,origin:origin,scale:scale))
-                                let done = stops[index].complete
+                                let destination = stops[index]
+                                let done = destination.complete
                                 context.stroke(leg,with:.color(done ? visited : Color.gray.opacity(0.65)),
                                     style:StrokeStyle(lineWidth:done ? 3.5 : 1.6,lineCap:.round,dash:done ? [] : [4,5]))
+                                // Show actual coverage on the active leg, not XP.
+                                if !done, next?.id == destination.id, destination.covered > 0 {
+                                    let start = screen(stops[index-1].destination.point,origin:origin,scale:scale)
+                                    let finish = screen(destination.destination.point,origin:origin,scale:scale)
+                                    let fraction = CGFloat(destination.covered)/CGFloat(max(1,destination.chapter.nodes.count))
+                                    var partial = Path()
+                                    partial.move(to:start)
+                                    partial.addLine(to:CGPoint(x:start.x+(finish.x-start.x)*fraction,
+                                        y:start.y+(finish.y-start.y)*fraction))
+                                    context.stroke(partial,with:.color(current),
+                                        style:StrokeStyle(lineWidth:3.5,lineCap:.round))
+                                }
                             }
-                        }.accessibilityHidden(true)
+                        }
+                        .contentShape(Rectangle())
+                        .gesture(DragGesture(minimumDistance:8)
+                            .updating($translation) { value,state,_ in state = value.translation }
+                            .onEnded { value in
+                                pan = viewport.clampedPan(CGSize(width:pan.width+value.translation.width,
+                                    height:pan.height+value.translation.height))
+                            }, including:zoom > 1 ? .all : .none)
+                        .accessibilityHidden(true)
                         ForEach(stops) { stop in
                             let point = screen(stop.destination.point,origin:origin,scale:scale)
                             let isCurrent = next?.id == stop.id
@@ -174,6 +233,29 @@ struct NativeMazowieckieExpeditionView: View {
                                           y:point.y+CGFloat(stop.destination.labelY)*22)
                                 .allowsHitTesting(false).accessibilityHidden(true)
                         }
+                    }
+                    .clipped()
+                    .clipShape(RoundedRectangle(cornerRadius:20))
+                    .overlay(alignment:.topTrailing) {
+                        VStack(spacing:4) {
+                            Button {
+                                changeZoom(min(4,zoom+0.75),size:size,map:map,focus:selected?.destination.point)
+                            } label: { Image(systemName:"plus").frame(width:40,height:40) }
+                            .disabled(zoom >= 4).accessibilityLabel("Zoom in")
+                            Divider().frame(width:24)
+                            Button {
+                                changeZoom(max(1,zoom-0.75),size:size,map:map,focus:selected?.destination.point)
+                            } label: { Image(systemName:"minus").frame(width:40,height:40) }
+                            .disabled(zoom <= 1).accessibilityLabel("Zoom out")
+                            Divider().frame(width:24)
+                            Button { changeZoom(1,size:size,map:map,focus:nil) } label: {
+                                Image(systemName:"arrow.up.left.and.arrow.down.right").frame(width:40,height:40)
+                            }.accessibilityLabel("Fit region")
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Color(red:0.18,green:0.23,blue:0.19))
+                        .background(.white.opacity(0.92),in:RoundedRectangle(cornerRadius:12))
+                        .padding(8)
                     }
                 }
                 .frame(height:430)
@@ -201,9 +283,42 @@ struct NativeMazowieckieExpeditionView: View {
                     }.padding().frame(maxWidth:.infinity,alignment:.leading)
                         .background(.thinMaterial,in:RoundedRectangle(cornerRadius:16))
                 }
+                // A compact accessible alternative to geographic taps. This
+                // also makes closely spaced towns easy to select.
+                DisclosureGroup("Your itinerary") {
+                    VStack(alignment:.leading,spacing:4) {
+                        ForEach(stops) { stop in
+                            Button { selectedID = stop.id } label: {
+                                HStack(spacing:10) {
+                                    Image(systemName:stop.complete ? "checkmark.circle.fill" :
+                                        next?.id == stop.id ? "location.circle.fill" : "circle")
+                                        .foregroundStyle(stop.complete ? visited : next?.id == stop.id ? current : Color.secondary)
+                                    VStack(alignment:.leading,spacing:2) {
+                                        Text(stop.destination.name).font(.subheadline.weight(.semibold))
+                                        Text(stop.chapter.title).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Text("\(stop.covered)/\(stop.chapter.nodes.count)")
+                                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                }.frame(minHeight:44)
+                            }.buttonStyle(.plain)
+                                .accessibilityAddTraits(selected?.id == stop.id ? .isSelected : [])
+                        }
+                    }
+                }.font(.subheadline)
                 Text("Learning route, not a road map. Boundary: Polska GeoJSON (MIT); waterways and settlements: Natural Earth (public domain).")
                     .font(.caption2).foregroundStyle(.secondary)
             }
+        }
+    }
+
+    private func changeZoom(_ value:CGFloat,size:CGSize,map:NativeExpeditionMap,
+                            focus:NativeExpeditionMap.Point?) {
+        let viewport = NativeExpeditionViewport(size:size,mapWidth:CGFloat(map.width),
+            mapHeight:CGFloat(map.height),zoom:value,pan:pan)
+        withAnimation(reduceMotion ? nil : .easeInOut(duration:0.2)) {
+            zoom = value
+            pan = value == 1 ? .zero : focus.map { viewport.centered(on:$0) } ?? viewport.clampedPan(pan)
         }
     }
 

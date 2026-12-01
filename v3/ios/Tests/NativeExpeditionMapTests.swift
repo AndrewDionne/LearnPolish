@@ -20,4 +20,20 @@ import XCTest
         XCTAssertTrue(halfway.dropFirst(2).allSatisfy { $0.covered == 0 })
         XCTAssertTrue(map.stops(journey:journey,coveredPrefix:journey.nodes.count).allSatisfy(\.complete))
     }
+    func testViewportFitsAndClampsMapPanning() {
+        let point = NativeExpeditionMap.Point(x:500,y:520)
+        let fit = NativeExpeditionViewport(size:CGSize(width:350,height:430),
+            mapWidth:1000,mapHeight:1041.7,zoom:1,pan:CGSize(width:5000,height:5000))
+        XCTAssertEqual(fit.clampedPan(CGSize(width:1000,height:1000)),.zero)
+        XCTAssertEqual(fit.point(point).x,175,accuracy:0.1)
+        let zoomed = NativeExpeditionViewport(size:CGSize(width:350,height:430),
+            mapWidth:1000,mapHeight:1041.7,zoom:3,pan:.zero)
+        XCTAssertEqual(zoomed.scale,3*fit.scale,accuracy:0.0001)
+        let limit = zoomed.clampedPan(CGSize(width:10000,height:-10000))
+        XCTAssertGreaterThan(limit.width,0)
+        XCTAssertLessThan(limit.height,0)
+        XCTAssertLessThan(abs(limit.width),1000)
+        XCTAssertEqual(zoomed.centered(on:point).width,0,accuracy:0.01)
+    }
+
 }

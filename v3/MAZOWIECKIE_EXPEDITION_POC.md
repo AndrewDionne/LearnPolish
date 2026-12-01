@@ -11,3 +11,7 @@ Owner approval 2026-12-01: connect the 2-D geographical journey to existing lear
 ## Cartographic layer checkpoint
 
 Natural Earth public-domain data (https://www.naturalearthdata.com/about/terms-of-use/): 50m river centerlines blob 6f9d88ea3498448c7f29f458ce42a771a36bd6be; 10m European lakes blob ecb923f35e1997c406f75211ffbb61cbd5f12ab0; 50m simplified populated places blob 3fad8f0038ba95c7758800f3f3c148418e7c76d1. Derived using the same equirectangular projection as the boundary, bounding-box selection and regional clip at rendering time. 1 river lines, 1 lake polygons and 1 background settlements. Scale is coarse and illustrative; no local road/forest network is claimed. Road and woodland layers need a finer licensed source. Map markers and coverage unaffected.
+
+## Interactive viewport
+
+Fit-region view, explicit zoom controls up to 4×, bounded drag-to-pan only when zoomed, fixed-size selectable town markers and reduced-motion-aware zoom. Selected/current destination is the zoom focus. Active leg uses gold proportional to contiguous activity coverage; completed legs remain green. Accessible itinerary is a compact alternative to tapping crowded markers; it does not change progression or award XP.
