@@ -188,6 +188,28 @@ extension NativeExpeditionViewport {
 /// Optional branch and milestone review: source-ordered covered prefix only.
 /// No new answers, no mastery claim, no extra progression receipt.
 enum NativeExpeditionReviewPlan {
+    /// Keep the latest reached milestone available after the next small town
+    /// is covered. An explicitly selected reached milestone takes precedence.
+    static func milestone(stops:[NativeExpeditionMap.Stop], selectedID:String?) -> NativeExpeditionMap.Stop? {
+        let reached = stops.filter { $0.complete && $0.destination.milestone }
+        return reached.first { $0.id == selectedID } ?? reached.last
+    }
+
+    /// Chapter-specific emphasis, not new assessment content. The queue
+    /// still refuses unknown, ambiguous or unavailable source material.
+    static func milestoneKinds(chapterID:String) -> [NativeFocusedAssessmentKind] {
+        switch chapterID {
+        case "polish-sounds":
+            return [.pronunciation,.listening,.reading,.vocabulary,.spokenRecall]
+        case "first-sentences":
+            return [.writtenRecall,.spokenRecall,.reading,.listening,.vocabulary,.pronunciation]
+        case "real-conversations":
+            return [.listening,.spokenRecall,.reading,.writtenRecall,.vocabulary,.pronunciation]
+        default:
+            return [.reading,.listening,.vocabulary,.writtenRecall,.spokenRecall,.pronunciation]
+        }
+    }
+
     static func cards(stops:[NativeExpeditionMap.Stop], anchorID:String,
                       kinds:[NativeFocusedAssessmentKind], lessons:[Lesson],
                       records:[String:PracticeRecord], events:[NativePracticeEvent],
@@ -350,19 +372,32 @@ struct NativeMazowieckieExpeditionView: View {
                         }
                     }.padding(10).background(.quaternary.opacity(0.35),in:RoundedRectangle(cornerRadius:12))
                 }
-                // Larger towns offer a short, real formative review after
-                // the associated set is covered. Never a required gate.
-                if let milestone = (selected?.destination.milestone == true && selected?.complete == true ? selected : last),
-                   milestone.complete, milestone.destination.milestone {
-                    let review = cards(anchor:milestone.id,kinds:[.reading,.listening,.vocabulary,.writtenRecall,.spokenRecall])
-                    if !review.isEmpty {
-                        Button {
-                            extraReview = .init(title:milestone.destination.name + " · Milestone review",cards:review)
-                        } label: {
-                            Label(milestone.destination.name + " · Milestone review",systemImage:"flag.checkered")
-                                .frame(maxWidth:.infinity,alignment:.leading)
-                        }.buttonStyle(.bordered)
-                    }
+                // A reached milestone stays available after leaving its town.
+                // Coverage is not mastery; the formative review is optional.
+                if let milestone = NativeExpeditionReviewPlan.milestone(stops:stops,selectedID:selectedID),
+                   let leg = routeLegs.first(where: { $0.id == milestone.chapter.id }) {
+                    let review = cards(anchor:milestone.id,
+                        kinds:NativeExpeditionReviewPlan.milestoneKinds(chapterID:leg.id))
+                    VStack(alignment:.leading,spacing:6) {
+                        Label(milestone.destination.name + " reached",systemImage:"flag.checkered")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(NativeExpeditionInk.completed)
+                        Text("Leg \(leg.number) · \(leg.chapter.title) · \(leg.covered)/\(leg.stops.count) covered")
+                            .font(.caption).foregroundStyle(.secondary)
+                        if !review.isEmpty {
+                            Button {
+                                extraReview = .init(title:milestone.destination.name + " · Milestone review",cards:review)
+                            } label: {
+                                Label("Review · \(review.count) exercises",systemImage:"arrow.clockwise")
+                                    .frame(maxWidth:.infinity,alignment:.leading)
+                            }.buttonStyle(.bordered)
+                            Text("Optional review. Continue travelling whenever you’re ready.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            Text("No eligible review exercises yet.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }.frame(maxWidth:.infinity,alignment:.leading)
                 }
                 let nearby = nearbyBranches(map)
                 let chosenBranch = availableBranches(map).first { $0.id == branchID }
