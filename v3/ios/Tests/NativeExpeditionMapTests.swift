@@ -14,8 +14,9 @@ import XCTest
         XCTAssertEqual(initial.first?.destination.name,"Szydłowiec")
         XCTAssertEqual(initial.map(\.id),journey.nodes.map(\.id))
         XCTAssertEqual(initial.filter { $0.destination.milestone }.count,8)
-        XCTAssertEqual(initial.filter { $0.destination.milestone }.map(\.id),
-            journey.chapters.compactMap { $0.nodes.last?.id })
+        XCTAssertEqual(initial.filter { $0.destination.milestone }.map(\.destination.name),
+            ["Radom","Kozienice","Płock","Ciechanów","Ostrołęka","Węgrów","Siedlce","Warszawa"])
+        XCTAssertEqual(initial.last?.destination.name,"Warszawa")
         let halfway = map.stops(journey:journey,coveredPrefix:4)
         XCTAssertTrue(halfway.prefix(4).allSatisfy(\.complete))
         XCTAssertTrue(halfway.dropFirst(4).allSatisfy { !$0.complete })
@@ -164,20 +165,20 @@ import XCTest
             let legs = NativeExpeditionRoutePlan.legs(stops:stops)
             XCTAssertEqual(legs.count,8)
             XCTAssertEqual(legs.map(\.number),Array(1...8))
-            XCTAssertEqual(legs.map(\.id),journey.chapters.map(\.id))
+            XCTAssertEqual(legs.map(\.id),Array(1...8))
             XCTAssertEqual(legs.flatMap(\.stops).map(\.id),journey.nodes.map(\.id))
-            XCTAssertEqual(legs.map { $0.stops.count },[3,5,5,7,4,4,4,3])
+            XCTAssertEqual(legs.map { $0.stops.count },[3,5,8,4,4,4,3,4])
             XCTAssertEqual(legs.compactMap { $0.milestone?.destination.name },
-                ["Radom","Kozienice","Warszawa","Płock","Ciechanów","Ostrołęka","Węgrów","Siedlce"])
+                ["Radom","Kozienice","Płock","Ciechanów","Ostrołęka","Węgrów","Siedlce","Warszawa"])
             XCTAssertEqual(legs.reduce(0) { $0 + $1.covered },prefix)
             XCTAssertEqual(legs.first(where: { !$0.complete })?.stops.first(where: { !$0.complete })?.id,
                 stops.first(where: { !$0.complete })?.id)
             XCTAssertEqual(legs.allSatisfy(\.complete),prefix == 35)
         }
-        let review = NativeExpeditionRoutePlan.legs(stops:map.stops(journey:journey,coveredPrefix:12))
-        XCTAssertEqual(review[2].covered,4)
-        XCTAssertEqual(review[2].milestone?.destination.name,"Warszawa")
-        XCTAssertFalse(review[2].complete)
+        let review = NativeExpeditionRoutePlan.legs(stops:map.stops(journey:journey,coveredPrefix:34))
+        XCTAssertEqual(review[7].covered,3)
+        XCTAssertEqual(review[7].milestone?.destination.name,"Warszawa")
+        XCTAssertFalse(review[7].complete)
         XCTAssertEqual(learner.expedition.totalXP,0)
     }
 
@@ -197,8 +198,9 @@ import XCTest
                 XCTAssertEqual(NativeExpeditionReviewPlan.milestone(stops:stops,selectedID:first.id)?.id,first.id)
             }
         }
-        let stops = map.stops(journey:journey,coveredPrefix:14)
-        XCTAssertEqual(NativeExpeditionReviewPlan.milestone(stops:stops,selectedID:nil)?.destination.name,"Warszawa")
+        let stops = map.stops(journey:journey,coveredPrefix:34)
+        XCTAssertEqual(NativeExpeditionReviewPlan.milestone(stops:stops,selectedID:nil)?.destination.name,"Siedlce")
+        XCTAssertEqual(NativeExpeditionReviewPlan.milestone(stops:map.stops(journey:journey,coveredPrefix:35),selectedID:nil)?.destination.name,"Warszawa")
         XCTAssertEqual(NativeExpeditionReviewPlan.milestoneKinds(chapterID:"polish-sounds").first,.pronunciation)
         XCTAssertEqual(NativeExpeditionReviewPlan.milestoneKinds(chapterID:"first-sentences").first,.writtenRecall)
         XCTAssertEqual(NativeExpeditionReviewPlan.milestoneKinds(chapterID:"real-conversations").first,.listening)
