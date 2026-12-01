@@ -58,6 +58,19 @@ import XCTest
             ])))
     }
 
+    func testSpeakContinuationExplicitlyDistinguishesMissingScoreAndRealZero() {
+        let parts = [NativeColourPart(polish: "Tak", hint: .focus)]
+        XCTAssertEqual(NativeSpeakCompletion.title(feedback: nil, practiceOnly: false),
+                       "Continue without score")
+        XCTAssertEqual(NativeSpeakCompletion.title(feedback: .inconclusive("Try again"), practiceOnly: false),
+                       "Continue without score")
+        XCTAssertEqual(NativeSpeakCompletion.title(feedback: .onDeviceRecognition(score: 0, parts: parts),
+                                                    practiceOnly: false), "Continue")
+        XCTAssertEqual(NativeSpeakCompletion.title(feedback: nil, practiceOnly: true), "Continue")
+        XCTAssertFalse(NativeSpeechFeedback.inconclusive("Try again").hasScore)
+        XCTAssertTrue(NativeSpeechFeedback.onDeviceRecognition(score: 0, parts: parts).hasScore)
+    }
+
     func testRealZeroAndHundredRemainDistinctFromMissingProviderEvidence() {
         let token = [NativeColourPart(polish: "Tak", hint: .review)]
         XCTAssertEqual(NativePronunciationPresentation(
