@@ -20,9 +20,10 @@ private actor NativeW23ShadowRuntime {
 
     deinit { try? FileManager.default.removeItem(at: compiledURL) }
 
-    static func open(folder: URL, digest: String) async throws -> NativeW23ShadowRuntime {
+    static func open(folder: URL) async throws -> NativeW23ShadowRuntime {
         let granted = folder.startAccessingSecurityScopedResource()
         defer { if granted { folder.stopAccessingSecurityScopedResource() } }
+        let receipt = try NativeW23LocalReceipt.read(folder:folder)
         let package = folder.appendingPathComponent("WhistleW23.mlpackage", isDirectory: true)
         try NativeAcousticParitySuite.checkPackage(package)
         try Task.checkCancellation()
@@ -30,8 +31,11 @@ private actor NativeW23ShadowRuntime {
         do {
             try Task.checkCancellation()
             let encoder = try NativeW23AcousticEncoder(compiledModelURL: compiled,
-                                                       expectedAdapterDigest: digest)
-            let targets = try loadTargets(folder: folder, identity: encoder.identity)
+                                                       expectedAdapterDigest: receipt.adapter_sha256)
+            guard encoder.identity.classCount == receipt.classes else {
+                throw NativeAcousticParitySuite.Failure("Model class count differs from the local receipt.")
+            }
+            let targets = try loadTargets(folder: folder, identity: encoder.identity, receipt:receipt)
             return NativeW23ShadowRuntime(encoder: encoder, compiledURL: compiled, targets: targets)
         } catch {
             try? FileManager.default.removeItem(at: compiled)
@@ -39,31 +43,11 @@ private actor NativeW23ShadowRuntime {
         }
     }
 
-    private struct TargetReceipt: Decodable {
-        let adapter_sha256: String
-        let draft_target_sha256: String
-        let native_reviewed_targets: Int
-        let production_enabled: Bool
-    }
-
-    private static func loadTargets(folder: URL, identity: NativeW23AdapterIdentity) throws -> [String:NativeAcousticTarget] {
+    private static func loadTargets(folder: URL, identity: NativeW23AdapterIdentity,
+                                    receipt:NativeW23LocalReceipt) throws -> [String:NativeAcousticTarget] {
         let url = folder.appendingPathComponent("w23-draft-targets.json")
         guard FileManager.default.fileExists(atPath:url.path) else { return [:] }
-        let receiptURL = folder.appendingPathComponent("receipt.json")
-        func bounded(_ path:URL, maximum:Int) throws -> Data {
-            let info = try path.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey])
-            guard info.isRegularFile == true, info.isSymbolicLink != true,
-                  let size = info.fileSize, (1...maximum).contains(size) else {
-                throw NativeAcousticParitySuite.Failure("Invalid local W23 target file")
-            }
-            let data = try Data(contentsOf:path)
-            guard (1...maximum).contains(data.count) else {
-                throw NativeAcousticParitySuite.Failure("Invalid local W23 target file size")
-            }
-            return data
-        }
-        let receipt = try JSONDecoder().decode(TargetReceipt.self,from:bounded(receiptURL,maximum:16_384))
-        let data = try bounded(url,maximum:4_000_000)
+        let data = try NativeW23LocalReceipt.bounded(url,maximum:4_000_000)
         let hash = SHA256.hash(data:data).map { String(format:"%02x",$0) }.joined()
         guard receipt.adapter_sha256 == identity.adapterDigest,
               receipt.draft_target_sha256 == hash, receipt.native_reviewed_targets == 0,
@@ -127,13 +111,8 @@ struct NativeW23ShadowTimings: Equatable {
     private var loadTask: Task<Void,Never>?
     private var takeTask: Task<Void,Never>?
 
-    func enable(folder: URL, digest: String) {
+    func enable(folder: URL) {
         guard !loading, !enabled else { return }
-        guard digest.utf8.count == 64,
-              digest.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else {
-            message = "Enter the 64-character adapter digest from the local conversion receipt."
-            return
-        }
         let token = UUID()
         generation = token
         loading = true
@@ -141,13 +120,13 @@ struct NativeW23ShadowTimings: Equatable {
         timings = NativeW23ShadowTimings()
         loadTask = Task { @MainActor in
             do {
-                let loaded = try await NativeW23ShadowRuntime.open(folder: folder, digest: digest)
+                let loaded = try await NativeW23ShadowRuntime.open(folder: folder)
                 guard !Task.isCancelled, generation == token else { return }
                 runtime = loaded
                 enabled = true
             } catch {
                 guard !Task.isCancelled, generation == token else { return }
-                message = "Could not load the matching local W23 package."
+                message = (error as? NativeAcousticParitySuite.Failure)?.localizedDescription ?? "Could not load the matching local W23 package."
             }
             if generation == token {
                 loading = false
@@ -195,7 +174,6 @@ struct NativeW23ShadowTimings: Equatable {
 
 struct NativeW23ShadowScreen: View {
     @ObservedObject var controller: NativeW23ShadowController
-    @State private var digest = ""
     @State private var choosing = false
     @State private var selectionError: String?
 
@@ -205,11 +183,9 @@ struct NativeW23ShadowScreen: View {
                 Text("If enabled, the next normal Speak recordings are also evaluated locally by the experimental acoustic model after recognition feedback. Only timing, success counts and the latest optional uncalibrated draft evidence are retained in memory. No grade changes, audio retention or upload. Use only your own consenting practice takes.")
                     .font(.footnote).foregroundStyle(.secondary)
                 if !controller.enabled && !controller.loading {
-                    TextField("Adapter SHA-256", text: $digest)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
                     Button("Choose model folder and enable") { choosing = true }
-                        .disabled(digest.utf8.count != 64 || controller.busy)
-                    Text("Choose the local WhistleW23.mlpackage folder. Include the optional w23-draft-targets.json and matching receipt.json to inspect draft sound evidence.")
+                        .disabled(controller.busy)
+                    Text("Choose the prepared W23 folder. The local receipt identifies the candidate automatically.")
                         .font(.caption).foregroundStyle(.secondary)
                 } else {
                     if controller.loading { ProgressView("Compiling local candidate…") }
@@ -258,7 +234,7 @@ struct NativeW23ShadowScreen: View {
             switch result {
             case .success(let folder):
                 selectionError = nil
-                controller.enable(folder: folder, digest: digest)
+                controller.enable(folder: folder)
             case .failure:
                 selectionError = "The local model folder could not be selected."
             }

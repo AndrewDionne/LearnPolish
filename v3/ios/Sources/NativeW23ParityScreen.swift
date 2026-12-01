@@ -5,7 +5,6 @@ import UniformTypeIdentifiers
 /// Public reference witness for the actual combined candidate. No microphone,
 /// learner history or automatic model enablement.
 struct NativeW23ParityScreen: View {
-    @State private var digest = ""
     @State private var compute: NativeAcousticParitySuite.Compute = .cpu
     @State private var choosing = false
     @State private var task: Task<Void,Never>?
@@ -16,17 +15,14 @@ struct NativeW23ParityScreen: View {
     var body: some View {
         List {
             Section("Combined model parity") {
-                Text("Choose the private folder containing WhistleW23.mlpackage and w23-public-fixtures.json. Tests use the 13 original public recordings, not your speech.")
+                Text("Choose the private folder prepared on your Mac. Its receipt identifies the model automatically. Tests use the 13 original public recordings, not your speech.")
                     .font(.footnote).foregroundStyle(.secondary)
-                TextField("Adapter SHA-256",text:$digest)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .disabled(task != nil)
                 Picker("Compute",selection:$compute) {
                     Text("CPU only").tag(NativeAcousticParitySuite.Compute.cpu)
                     Text("All available units").tag(NativeAcousticParitySuite.Compute.all)
                 }.disabled(task != nil)
                 Button("Choose folder and verify") { choosing = true }
-                    .disabled(task != nil || digest.utf8.count != 64)
+                    .disabled(task != nil)
                 if task != nil {
                     ProgressView(value:Double(count),total:13)
                     Text(count == 0 ? "Preparing local candidate…" : "\(count) of 13 verified")
@@ -66,7 +62,7 @@ struct NativeW23ParityScreen: View {
     private func start(_ folder: URL) {
         guard task == nil else { return }
         count = 0; receipt = nil; error = nil
-        let expected = digest, mode = compute
+        let mode = compute
         task = Task { @MainActor in
             let granted = folder.startAccessingSecurityScopedResource()
             defer {
@@ -74,10 +70,14 @@ struct NativeW23ParityScreen: View {
                 task = nil
             }
             do {
-                let result = try await NativeW23ParitySuite().run(folder:folder,digest:expected,compute:mode) { done,_ in
+                let prepared = try NativeW23LocalReceipt.read(folder:folder)
+                let result = try await NativeW23ParitySuite().run(folder:folder,digest:prepared.adapter_sha256,compute:mode) { done,_ in
                     await MainActor.run { count = done }
                 }
                 try Task.checkCancellation()
+                guard result.classes == prepared.classes else {
+                    throw NativeAcousticParitySuite.Failure("Model class count differs from the local receipt.")
+                }
                 receipt = result
             } catch is CancellationError {
                 error = "Cancelled. No model enabled."
