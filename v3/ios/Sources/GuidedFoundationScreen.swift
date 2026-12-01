@@ -304,7 +304,8 @@ struct GuidedPracticeScreen: View {
             if let source, audio.hasRecording && !audio.isRecording {
                 NativeSpeechPracticePanel(item: source, audio: audio, feedback: $feedback)
                     .id(source.id)
-                Button("Mark practised") {
+                Button(NativeSpeakCompletion.title(feedback: feedback,
+                    practiceOnly: source.referenceReview == "practice_only")) {
                     NativePracticeSubmission.commit(
                         store: learner, item: source, mode: .speak,
                         understood: nil) {
