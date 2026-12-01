@@ -18,5 +18,21 @@ final class NativeW23ShadowTimingTests: XCTestCase {
         XCTAssertEqual(summary.failed, 1)
         XCTAssertEqual(summary.busySkipped, 1)
     }
+    func testPairedSequentialTimingAndDraftCoverageAreNotScores() {
+        var summary = NativeW23ShadowTimings()
+        summary.record(milliseconds:100,draftAvailable:true,
+                       recognitionMilliseconds:200,sequentialMilliseconds:320)
+        summary.record(milliseconds:150,draftAvailable:false,
+                       recognitionMilliseconds:300,sequentialMilliseconds:470)
+        summary.record(milliseconds:80,recognitionMilliseconds:500,sequentialMilliseconds:100)
+        summary.recordFailure()
+        XCTAssertEqual(summary.completed,3)
+        XCTAssertEqual(summary.draftAvailable,1)
+        XCTAssertEqual(summary.recognitionStopToResult,[200,300])
+        XCTAssertEqual(summary.sequentialStopToResult,[320,470])
+        XCTAssertEqual(summary.sequentialP95,470)
+        XCTAssertEqual(summary.failed,1)
+    }
+
 }
 #endif
