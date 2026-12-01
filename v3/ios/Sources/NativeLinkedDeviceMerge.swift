@@ -128,12 +128,23 @@ enum NativeLinkedDeviceMerge {
         }
 
         guard NativeOpenBookIntroductions.valid(local.openBookIntroductions, lessons: lessons),
-              NativeOpenBookIntroductions.valid(incoming.openBookIntroductions, lessons: lessons) else {
+              NativeOpenBookIntroductions.valid(incoming.openBookIntroductions, lessons: lessons),
+              NativeAdaptiveRemediation.valid(local.adaptiveRemedialStudies,events:a.events),
+              NativeAdaptiveRemediation.valid(incoming.adaptiveRemedialStudies,events:b.events),
+              local.adaptiveLastInsertionAt?.timeIntervalSince1970.isFinite ?? true,
+              incoming.adaptiveLastInsertionAt?.timeIntervalSince1970.isFinite ?? true else {
             throw NativeLinkedDeviceMergeError.invalidSource
         }
         var result = local
         result.openBookIntroductions = NativeOpenBookIntroductions.merged(
             local.openBookIntroductions, incoming.openBookIntroductions)
+        result.adaptiveRemedialStudies = NativeAdaptiveRemediation.merged(
+            local.adaptiveRemedialStudies,incoming.adaptiveRemedialStudies,events:combined.events)
+        // Presentation throttle is intentionally device-local; a review
+        // shown on another phone must not suppress the next local session.
+        guard NativeAdaptiveRemediation.valid(result.adaptiveRemedialStudies,events:combined.events) else {
+            throw NativeLinkedDeviceMergeError.invalidSource
+        }
         result.records = records
         result.practiceJournal = combined
         result.linkedUTCEpoch = combined.epochID

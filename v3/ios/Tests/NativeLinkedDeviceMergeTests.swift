@@ -243,4 +243,31 @@ import XCTest
         XCTAssertThrowsError(try one.previewImportedProgress(from: file))
         XCTAssertTrue(one.localRestoreBackups.isEmpty)
     }
+    func testLinkedMergePreservesStudyWithoutInventingAnswerOrXP() throws {
+        let (one,folderA,_) = fresh()
+        let (two,folderB,_) = fresh()
+        defer { try? FileManager.default.removeItem(at:folderA) }
+        defer { try? FileManager.default.removeItem(at:folderB) }
+        let item = try XCTUnwrap(one.lessons.first { $0.id == "numbers_1-20" }?.items.first)
+        XCTAssertTrue(one.confirmOpenBookIntroduction(item))
+        XCTAssertTrue(one.recordAttempt(item:item,mode:.learn,understood:false,evidence:.readingRecall))
+        let miss = try XCTUnwrap(one.profile.practiceJournal?.events.last)
+        try link(one,to:two,at:folderB)
+        let card = NativeFocusedAssessmentCard(item:item,kind:.reading,options:[],remedialMissID:miss.id)
+        XCTAssertTrue(two.confirmAdaptiveRemedialStudy(card))
+        XCTAssertTrue(two.markAdaptiveInsertionPresented())
+        let peer = try export(two,to:folderA,filename:"peer-study.json")
+        let plan = try one.previewLinkedDeviceMerge(from:peer)
+        XCTAssertEqual(plan.plan.newEvents,0)
+        XCTAssertEqual(plan.plan.mergedEffortXP,one.expedition.totalXP)
+        XCTAssertNotNil(plan.plan.candidate.adaptiveRemedialStudies?[miss.id.uuidString])
+        XCTAssertNil(plan.plan.candidate.adaptiveLastInsertionAt)
+        _ = try one.applyLinkedDeviceMerge(plan)
+        XCTAssertEqual(one.attempts,1)
+        XCTAssertTrue(one.recordAttempt(item:item,mode:.learn,understood:true,evidence:.readingRecall))
+        let resolved = try one.previewLinkedDeviceMerge(from:peer)
+        XCTAssertNil(resolved.plan.candidate.adaptiveRemedialStudies?[miss.id.uuidString])
+        XCTAssertEqual(resolved.plan.newEvents,0)
+    }
+
 }

@@ -20,6 +20,17 @@ enum NativeAdaptiveRemediation {
         return result
     }
 
+    /// Keep a confirmed study of the current missed skill across explicitly
+    /// linked devices. Earliest genuine study is sufficient to anchor its
+    /// cooldown; a later independently answered question supersedes it.
+    static func merged(_ local: [String:Date]?, _ incoming:[String:Date]?,
+                       events:[NativePracticeEvent]) -> [String:Date]? {
+        guard local != nil || incoming != nil else { return nil }
+        let active = latestMisses(events:events)
+        return (local ?? [:]).merging(incoming ?? [:]) { min($0,$1) }
+            .filter { active[$0.key] != nil }
+    }
+
     /// Historical receipts may remain after a subsequent answer until the
     /// next study prunes them. They cannot resolve a miss or confer credit.
     static func valid(_ receipts: [String: Date]?, events: [NativePracticeEvent],
