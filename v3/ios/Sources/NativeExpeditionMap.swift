@@ -131,9 +131,14 @@ struct NativeExpeditionViewport {
 
 
 enum NativeExpeditionInk {
-    static let completed = Color(red:0.13,green:0.36,blue:0.66)
-    static let next = Color(red:0.965,green:0.733,blue:0.196)
-    static let ahead = Color(red:0.62,green:0.63,blue:0.64)
+    // Saturation is reserved for curriculum destinations; the real atlas
+    // remains monochrome. Status is also conveyed by text and route strokes.
+    static let completed = Color(red:0.10,green:0.40,blue:0.76)
+    static let next = Color(red:0.99,green:0.72,blue:0.12)
+    static let ahead = Color(red:0.46,green:0.65,blue:0.61)
+    static let milestoneAhead = Color(red:0.29,green:0.50,blue:0.46)
+    static let aheadRoute = Color(red:0.47,green:0.57,blue:0.55)
+    static let optional = Color(red:0.54,green:0.36,blue:0.69)
 }
 
 extension NativeExpeditionViewport {
@@ -251,10 +256,23 @@ struct NativeMazowieckieExpeditionView: View {
                 }
                 mapWindow(map)
                     .frame(height:compact ? 320 : 420)
-                HStack(spacing:16) {
-                    Label("Visited",systemImage:"circle.fill").foregroundStyle(NativeExpeditionInk.completed)
-                    Label("Next",systemImage:"circle.fill").foregroundStyle(Color(red:0.60,green:0.40,blue:0.01))
-                    Label("Ahead",systemImage:"circle").foregroundStyle(.secondary)
+                ViewThatFits(in:.horizontal) {
+                    HStack(spacing:12) {
+                        Label("Visited",systemImage:"circle.fill").foregroundStyle(NativeExpeditionInk.completed)
+                        Label("Next",systemImage:"circle.fill").foregroundStyle(Color(red:0.60,green:0.40,blue:0.01))
+                        Label("Ahead",systemImage:"circle.fill").foregroundStyle(NativeExpeditionInk.milestoneAhead)
+                        Label("Optional",systemImage:"circle.dotted").foregroundStyle(NativeExpeditionInk.optional)
+                    }
+                    VStack(alignment:.leading,spacing:4) {
+                        HStack(spacing:12) {
+                            Label("Visited",systemImage:"circle.fill").foregroundStyle(NativeExpeditionInk.completed)
+                            Label("Next",systemImage:"circle.fill").foregroundStyle(Color(red:0.60,green:0.40,blue:0.01))
+                        }
+                        HStack(spacing:12) {
+                            Label("Ahead",systemImage:"circle.fill").foregroundStyle(NativeExpeditionInk.milestoneAhead)
+                            Label("Optional",systemImage:"circle.dotted").foregroundStyle(NativeExpeditionInk.optional)
+                        }
+                    }
                 }.font(.caption)
                 if let last, next != nil {
                     Label("Reached \(last.destination.name)",systemImage:"checkmark.circle.fill")
@@ -425,7 +443,8 @@ struct NativeMazowieckieExpeditionView: View {
 
     private func ink(_ stop:NativeExpeditionMap.Stop) -> Color {
         stop.complete ? NativeExpeditionInk.completed :
-            next?.id == stop.id ? NativeExpeditionInk.next : NativeExpeditionInk.ahead
+            next?.id == stop.id ? NativeExpeditionInk.next :
+                stop.destination.milestone ? NativeExpeditionInk.milestoneAhead : NativeExpeditionInk.ahead
     }
 
     private func mapWindow(_ map:NativeExpeditionMap) -> some View {
@@ -464,43 +483,68 @@ struct NativeMazowieckieExpeditionView: View {
                         atlas.draw(context:geography,origin:viewport.origin,scale:viewport.scale)
                     }
                     context.stroke(outline,with:.color(Color(white:0.21)),lineWidth:1.6)
-                    for index in stops.indices.dropFirst() {
-                        let stop = stops[index]
-                        var leg = Path()
-                        leg.move(to:viewport.point(stops[index-1].destination.point))
-                        leg.addLine(to:viewport.point(stop.destination.point))
-                        context.stroke(leg,with:.color(ink(stop)),style:StrokeStyle(
-                            lineWidth:stop.complete || stop.id == next?.id ? 1.75 : 0.65,
-                            lineCap:.round,lineJoin:.round,
-                            dash:stop.complete || stop.id == next?.id ? [] : [3,4]))
+                    // Tint all main-route town footprints, not the surrounding
+                    // land use. Eligible optional destinations have their own
+                    // restrained violet; locked branches remain in the atlas.
+                    for stop in stops {
+                        let name = stop.destination.name
+                        if let atlas, atlas.footprints[name] != nil {
+                            atlas.drawFootprint(name,color:ink(stop),context:geography,
+                                origin:viewport.origin,scale:viewport.scale)
+                        }
                     }
-                    for branch in map.branches {
-                        guard let anchor = stops.first(where:{ $0.id == branch.anchorNodeID && $0.complete }) else { continue }
+                    for branch in available {
+                        if let atlas, atlas.footprints[branch.name] != nil {
+                            atlas.drawFootprint(branch.name,color:NativeExpeditionInk.optional,
+                                context:geography,origin:viewport.origin,scale:viewport.scale)
+                        }
+                    }
+                    // Paint future legs first, then covered legs, then the
+                    // next leg. The active itinerary stays legible at crossings.
+                    let legs = Array(stops.indices.dropFirst())
+                    for phase in 0...2 {
+                        for index in legs {
+                            let stop = stops[index]
+                            let isNext = stop.id == next?.id
+                            let state = stop.complete ? 1 : isNext ? 2 : 0
+                            guard state == phase else { continue }
+                            var leg = Path()
+                            leg.move(to:viewport.point(stops[index-1].destination.point))
+                            leg.addLine(to:viewport.point(stop.destination.point))
+                            let color = state == 0 ? NativeExpeditionInk.aheadRoute : ink(stop)
+                            if state == 2 {
+                                context.stroke(leg,with:.color(Color(white:0.23).opacity(0.75)),
+                                    style:StrokeStyle(lineWidth:3.4,lineCap:.round,lineJoin:.round))
+                            }
+                            context.stroke(leg,with:.color(color),style:StrokeStyle(
+                                lineWidth:state == 2 ? 2.2 : state == 1 ? 1.65 : 0.85,
+                                lineCap:.round,lineJoin:.round,
+                                dash:state == 0 ? [3,4] : []))
+                        }
+                    }
+                    for branch in available {
+                        guard let anchor = stops.first(where:{ $0.id == branch.anchorNodeID }) else { continue }
                         var side = Path()
                         side.move(to:viewport.point(anchor.destination.point))
                         side.addLine(to:viewport.point(branch.point))
-                        context.stroke(side,with:.color(NativeExpeditionInk.ahead),
+                        context.stroke(side,with:.color(NativeExpeditionInk.optional),
                             style:StrokeStyle(lineWidth:1,lineCap:.round,dash:[2,4]))
                         let p = viewport.point(branch.point)
                         context.stroke(Path(ellipseIn:CGRect(x:p.x-4,y:p.y-4,width:8,height:8)),
-                            with:.color(NativeExpeditionInk.completed),lineWidth:1.5)
+                            with:.color(NativeExpeditionInk.optional),lineWidth:1.5)
                     }
-                    // Actual built-up polygons are coloured only for covered
-                    // or next main stops. Unassigned and future areas stay
-                    // charcoal. A small dot is reserved for missing geometry.
+                    // Keep a small, readable centre for the active town and
+                    // genuine missing footprints, without inventing contours.
                     for stop in stops {
-                        let name = stop.destination.name
-                        let highlighted = stop.complete || stop.id == next?.id
-                        if let atlas, atlas.footprints[name] != nil {
-                            if highlighted {
-                                atlas.drawFootprint(name,color:ink(stop),context:geography,
-                                    origin:viewport.origin,scale:viewport.scale)
-                            }
-                        } else {
+                        let active = stop.id == next?.id
+                        if active || atlas?.footprints[stop.destination.name] == nil {
                             let p = viewport.point(stop.destination.point)
-                            let radius:CGFloat = highlighted ? 3 : stop.destination.milestone ? 2.5 : 1.6
+                            let radius:CGFloat = active ? 3.2 : stop.destination.milestone ? 2.5 : 1.6
                             let mark = Path(ellipseIn:CGRect(x:p.x-radius,y:p.y-radius,width:radius*2,height:radius*2))
                             context.fill(mark,with:.color(ink(stop)))
+                            if active {
+                                context.stroke(mark,with:.color(Color(white:0.22)),lineWidth:0.9)
+                            }
                         }
                     }
                 }
@@ -548,7 +592,7 @@ struct NativeMazowieckieExpeditionView: View {
                 }) { branch in
                     let p = viewport.point(branch.point)
                     Button { branchID = branch.id } label: {
-                        Circle().strokeBorder(NativeExpeditionInk.completed,lineWidth:2)
+                        Circle().strokeBorder(NativeExpeditionInk.optional,lineWidth:2)
                             .background(Color.white,in:Circle())
                             .frame(width:12,height:12)
                             .frame(width:28,height:28)
