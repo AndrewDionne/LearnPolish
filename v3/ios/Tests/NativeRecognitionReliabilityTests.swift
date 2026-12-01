@@ -10,8 +10,9 @@ final class NativeRecognitionReliabilityTests: XCTestCase {
     }
 
     private func review(_ segments: [NativeRecognitionReliability.Segment],
-                        reference: String = "tak") -> NativeSpeechFeedback {
+                        reference: String = "tak", recognized: String? = nil) -> NativeSpeechFeedback {
         NativeRecognitionReliability.assess(reference: reference, sourceSegments: [reference],
+            recognized: recognized ?? segments.map(\.text).joined(separator: " "),
             segments: segments, logProbabilityThreshold: -1, compressionThreshold: 2.4,
             noSpeechThreshold: 0.6)
     }
@@ -54,9 +55,34 @@ final class NativeRecognitionReliabilityTests: XCTestCase {
         XCTAssertEqual(review([segment("tak", log: -1, compression: 2.4, silence: 0.6)]),
             .onDeviceRecognition(score: 100, parts: [.init(polish: "tak", hint: .close)]))
         let feedback = NativeRecognitionReliability.assess(reference: "tak",
-            sourceSegments: ["tak"], segments: [segment("tak", log: -2)],
+            sourceSegments: ["tak"], recognized: "tak", segments: [segment("tak", log: -2)],
             logProbabilityThreshold: nil, compressionThreshold: nil, noSpeechThreshold: nil)
         XCTAssertEqual(feedback, .onDeviceRecognition(score: 100,
             parts: [.init(polish: "tak", hint: .close)]))
     }
+    func testWhisperSegmentControlTokensCannotBecomePronunciationErrors() {
+        let contaminated = "<|startoftranscript|><|pl|><|transcribe|><|0.00|>Tak.<|0.80|><|endoftext|>"
+        // Reproduces the old failure: a correct Polish word is buried in
+        // nonlexical decoder formatting and receives a very low match.
+        guard case .onDeviceRecognition(let oldScore, _) =
+            NativePronunciationTextAlignment.assess(reference:"tak",
+                recognized:contaminated,sourceSegments:["tak"]) else {
+            return XCTFail("Expected reproduction of previous direct segment comparison")
+        }
+        XCTAssertLessThan(oldScore, 15)
+        assertInconclusive(review([segment(contaminated)],recognized:"Tak."))
+        XCTAssertEqual(review([segment("Tak.")],recognized:"Tak."),
+            .onDeviceRecognition(score:100,parts:[.init(polish:"tak",hint:.close)]))
+    }
+
+    func testFullUtteranceCannotSilentlyDisagreeWithConfidenceSegments() {
+        assertInconclusive(review([segment("nie")],recognized:"tak"))
+        assertInconclusive(review([segment("tak"),segment("nie")],recognized:"tak"))
+        assertInconclusive(review([segment("tak")],recognized:"<|pl|>tak"))
+        assertInconclusive(review([segment("tak",log:-2)],recognized:"tak"))
+        XCTAssertEqual(review([segment(" Dzień"),segment(" dobry.")],
+            reference:"Dzień dobry",recognized:"Dzień dobry."),
+            .onDeviceRecognition(score:100,parts:[.init(polish:"Dzień dobry",hint:.close)]))
+    }
+
 }

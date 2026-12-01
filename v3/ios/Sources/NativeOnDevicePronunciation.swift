@@ -58,7 +58,7 @@ import OSLog
         let modelReady = ProcessInfo.processInfo.systemUptime
         try Task.checkCancellation()
         let options = DecodingOptions(language: "pl", temperatureFallbackCount: 0,
-                                      detectLanguage: false)
+                                      detectLanguage: false, skipSpecialTokens: true)
         let result = try await inference.run {
             // The same prepared float array already passed the take quality
             // check. Cancellation of a superseded generation is checked by
@@ -71,6 +71,10 @@ import OSLog
         let feedback = NativeRecognitionReliability.assess(
             reference: item.polish,
             sourceSegments: item.pronunciationSegments?.segments,
+            // v1.0.0 TranscribeTask always removes nonlexical token IDs
+            // from result.text. SegmentSeeker only does so when
+            // skipSpecialTokens is enabled. Never grade decoder metadata.
+            recognized: result.map(\.text).joined(separator: " "),
             segments: result.flatMap(\.segments).map {
                 .init(text: $0.text, averageLogProbability: $0.avgLogprob,
                       compressionRatio: $0.compressionRatio, noSpeechProbability: $0.noSpeechProb)
