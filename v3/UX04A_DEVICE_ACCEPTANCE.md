@@ -48,3 +48,30 @@ Use the current phone acceptance steps above. No sign-in, remote pronunciation p
 Record **device model / iOS**, **fresh or existing learner**, and for each of the five tabs **pass/fail + first visible defect**. For pronunciation record **connected vs offline**, whether the model was already ready at Stop, **score shown yes/no**, **segments coloured yes/no**, and **record/replay + left/right earphone behaviour**. Add screenshots only of public/lesson UI, not personal credentials, identifiers, recorded audio or speech-provider payloads.
 
 **Acceptance gate:** User physically verifies the five navigation roles, saved-position transitions and at least one actual local coloured recognition result (or explicitly reports model preparation/recognition blocked). Keep PR #169 draft until recorded device findings are addressed. Do not merge to main, rework the curriculum, assert acoustic calibration, or change the production Neon/Render family service in this handoff.
+
+
+## Optional acoustic runtime experiment (DEBUG only)
+
+Separate from normal functional acceptance. No microphone or grading is involved.
+The 369 MB FP32 model remains the numerical reference. On a Mac with Python
+3.11, Node and Xcode command-line tools, from the current certified isolated
+worktree run:
+
+```bash
+bash v3/ios/scripts/prepare-acoustic-device-benchmark.sh "$HOME/Downloads/PTP-acoustic-research"
+```
+
+The output path must not exist. The script downloads pinned public model/source,
+uses a disposable virtual environment, converts and verifies all 13 original
+public reference recordings against PyTorch, and publishes the folder only
+after the desktop Swift parity witness passes. It does not modify normal app
+resources or install anything. Copy the folder to Files on the iPhone (e.g.
+AirDrop a zipped folder and unpack locally). In a DEBUG build with the
+benchmark screen, choose Home → Acoustic runtime → CPU only → Choose research
+folder. After a successful result, optionally repeat with All available units.
+Share only the JSON research receipt or report the failed stage. Model package
+compilation is temporary, not a persistent model install; no mic samples,
+learner state, or accounts are involved. The file picker accepts an explicitly
+selected local folder, not a remote service URL. A successful benchmark
+establishes device numerical/latency parity only, not pronunciation accuracy.
+No new acoustic grade is enabled. Delete the research folder when finished.
