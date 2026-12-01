@@ -1,5 +1,20 @@
 # Mazowieckie learning expedition — proof of concept
 
+## CONTROLLING OWNER CLARIFICATION — 2026-12-01 — Warsaw destination density
+
+**Resume from the reviewed M08 atlas, not a new map concept.** Owner reattached the exact full-region/local review and original Calque concept. The owner likes the existing cartography. Their earlier request for more colour specifically means a denser coloured urban footprint for Warszawa: the current gold highlight reads as scattered individual parcels, whereas a major city should read as a coherent, dense population centre. The owner did NOT request teal future towns, violet branches, a new semantic palette or a route redesign. Keep charcoal boundary, muted road network, grey vegetation/water, quiet settlement base, blue covered, yellow next, grey ahead. Keep the 35-stop route and eight optional branches provisional until the next separate route-planning review.
+
+**Exact visual baseline:** M08 commit `fc49316aa054fc30f79e5038d3bbe9bb82cc1724`; illustrative covered prefix 12/35, Piaseczno reached, Warszawa next, source-based (not a native screenshot). Reference attachment names and SHA-256 identities (attachment bytes are not yet stored in this repo):
+- `mazowieckie_atlas_local(2).png` (720×640): `da1dc07e5192ed0a28c58e7105d86d36edf9033f2f263a8aeaeb94df8af17bc9`
+- `mazowieckie_atlas_review(2).png` (1540×1030): `ab1a82d76d00f4a20c0793011a85fdecd4bed5f8dd765fecb4eb3de8fbffc9b9`
+- `map of mazowieckie.cqd` (original concept): `abf336578f6fd359fbcb542ea6e3541bb17a60532d05f8754bbc63c3e92d5f82`
+
+**Correction:** M09A `5121055` was an assistant misinterpretation, not an approved change. Reverted exactly to M08 map-rendering blob `c2820ccb8832830dd5c9d3bd9e211de92c1854ac` in [`a7c2b38`](https://github.com/AndrewDionne/LearnPolish/commit/a7c2b387c08e1565148f0df344513a022bcb78c6). Prior M09 palette and UI execution plan below are superseded; route table remains a provisional inventory, not an owner-approved route plan. No curriculum or progression changes.
+
+**Actual technical cause:** existing atlas settlement layer uses generalized OSM residential/industrial/commercial/retail land-use polygons with minimum area 1.0 projected unit² and simplification tolerance 0.5. Association includes only 166 of 3,687 regional settlement polygons for Warsaw, within 32 projected units of its centre and nearest-town allocation. The highlighted fragments have fine dark outlines; the dataset is not a continuous urban fabric or municipal boundary. Increasing saturation or assigning more semantic colours does not resolve this. Next scope: make Warsaw's existing coloured footprint visually denser through bounded cartographic generalization; retain source geometry, avoid false administrative outlines, preserve water/forest and the underlying roads. Compare same local and full-region view at prefix 12 against the owner reference. If source coverage is insufficient, investigate denser authentic built-up geometry rather than manufacturing a city outline. No unrelated map/gameplay work. Then plan routes in a distinct checkpoint, maintaining GitHub as durable continuity.
+
+---
+
 ## M09 — destination colour and authored route planning (2026-12-01)
 
 Owner reviewed and likes the M08 atlas; requests more destination colour and route planning. Retain all verified geometry, quiet monochrome background, settlement silhouettes and no-cartoon direction. Supersede the prior *grey future* palette only: main stops use rich blue visited, gold next, muted teal future (deeper teal for future chapter-end milestones); available optional branches use restrained violet. Locked optional settlements remain ordinary atlas land use. Colour denotes itinerary state, not language mastery. Routes use solid visited blue, dark-cased active gold, dashed quiet teal future, and dotted violet side branches. Do not colour general land use or introduce GPS routing. The colour choice is a reversible implementation proposal for physical review.
