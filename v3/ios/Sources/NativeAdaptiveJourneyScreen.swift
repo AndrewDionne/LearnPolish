@@ -20,6 +20,11 @@ struct NativeAdaptiveJourneyScreen: View {
     @State private var typedAnswer = ""
     @State private var heard = false
     @State private var playbackToken = UUID()
+    @State private var reviewCorrect = 0
+    @State private var reviewIncorrect = 0
+    @State private var reviewRecorded = 0
+    @State private var reviewSkipped = 0
+    private var expeditionReview: Bool { preparedCards != nil && !countsAsAdaptiveInsertion }
 
     private var current: NativeFocusedAssessmentCard? {
         guard let cards, cards.indices.contains(index) else { return nil }
@@ -143,6 +148,31 @@ struct NativeAdaptiveJourneyScreen: View {
                 }
             } else if cards == nil {
                 ProgressView()
+            } else if expeditionReview {
+                VStack(alignment:.leading,spacing:12) {
+                    Label("Review complete",systemImage:"checkmark.circle")
+                        .font(.title2.weight(.semibold))
+                    Text("Return to your route whenever you’re ready. These results guide later practice; they do not gate your next destination.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    if reviewCorrect + reviewIncorrect > 0 {
+                        LabeledContent("Correct answers",value:"\(reviewCorrect)/\(reviewCorrect + reviewIncorrect)")
+                    }
+                    if reviewRecorded > 0 {
+                        LabeledContent("Speech recordings",value:"\(reviewRecorded)")
+                        Text("Recorded speech is not an independently validated pronunciation grade.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    if reviewSkipped > 0 {
+                        LabeledContent("Skipped",value:"\(reviewSkipped)")
+                    }
+                    if reviewCorrect + reviewIncorrect + reviewRecorded == 0 {
+                        Text("No answers or recordings saved in this review.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Button("Return to map") { continueJourney() }
+                        .buttonStyle(.borderedProminent)
+                        .frame(maxWidth:.infinity)
+                }.frame(maxWidth:.infinity,alignment:.leading)
             } else if let next {
                 Button("Continue: " + next.title) { continueJourney() }
                     .buttonStyle(.borderedProminent)
@@ -196,6 +226,10 @@ struct NativeAdaptiveJourneyScreen: View {
             understood: card.answerIsCorrect(option), evidence: evidence) {
                 selected = option
                 typedAnswer = ""
+                if expeditionReview {
+                    if card.answerIsCorrect(option) { reviewCorrect += 1 }
+                    else { reviewIncorrect += 1 }
+                }
             }
     }
 
@@ -204,10 +238,16 @@ struct NativeAdaptiveJourneyScreen: View {
               audio.usableRecording, reviewedGeneration == audio.takeGeneration,
               let evidence = card.kind.evidence else { return }
         NativePracticeSubmission.commit(store: learner, item: card.item, mode: .speak,
-            understood: nil, evidence: evidence) { advance() }
+            understood: nil, evidence: evidence) {
+                if expeditionReview { reviewRecorded += 1 }
+                advance(savedSpeech:true)
+            }
     }
 
-    private func advance() {
+    private func advance(savedSpeech:Bool = false) {
+        if expeditionReview && selected == nil && !savedSpeech {
+            reviewSkipped += 1
+        }
         speechFeedback = nil
         reviewedGeneration = nil
         playbackToken = UUID()
@@ -216,7 +256,7 @@ struct NativeAdaptiveJourneyScreen: View {
         typedAnswer = ""
         heard = false
         index += 1
-        if current == nil { continueJourney() }
+        if current == nil && !expeditionReview { continueJourney() }
     }
 
     private func continueJourney() {
