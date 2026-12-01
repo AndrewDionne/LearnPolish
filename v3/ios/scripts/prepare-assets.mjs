@@ -99,7 +99,8 @@ fs.copyFileSync(path.join(repo,'v3/content/expedition/LICENSE.txt'),path.join(ds
 const atlasDir = path.join(repo,'v3/content/expedition');
 const detailSource = path.join(atlasDir,'mazowieckie-detail.json');
 const footprintsSource = path.join(atlasDir,'mazowieckie-footprints.json');
-if (fs.existsSync(detailSource) || fs.existsSync(footprintsSource)) {
+// The atlas is now a required checked-in asset for this candidate.
+{
   const raw = fs.readFileSync(detailSource);
   const digest = '678e8bbbe8d166c0b6868a7764253036e2ef172a0b13d0749d0ce36bec1e2c95';
   if (raw.length !== 2454844 || createHash('sha256').update(raw).digest('hex') !== digest) {
@@ -119,11 +120,6 @@ if (fs.existsSync(detailSource) || fs.existsSync(footprintsSource)) {
   fs.copyFileSync(footprintsSource,path.join(dst,'mazowieckie-footprints.json'));
   fs.copyFileSync(path.join(repo,'v3/cartography/OSM_DATA_NOTICE.md'),path.join(dst,'expedition-map-ODbL.md'));
   console.log('Verified immutable atlas data and settlement grouping');
-} else {
-  // Do not accidentally retain stale generated assets from an old worktree.
-  for (const file of ['mazowieckie-detail.json','mazowieckie-footprints.json','expedition-map-ODbL.md']) {
-    fs.rmSync(path.join(dst,file),{force:true});
-  }
 }
 const regionsSource = JSON.parse(fs.readFileSync(path.join(repo, 'v2/frontend/src/expedition/regions.json'), 'utf8'));
 if (!Array.isArray(regionsSource) || regionsSource.length !== 16 ||

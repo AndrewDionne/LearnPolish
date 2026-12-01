@@ -134,11 +134,10 @@ import XCTest
         XCTAssertNil(try decode(towns))
     }
 
-    func testBundledReviewedAtlasWhenPresent() throws {
-        // Staging-only revisions may not yet have the asset. Once either
-        // asset is present, both must load and pass the real native contract.
+    func testBundledReviewedAtlas() throws {
+        // The accepted atlas candidate must ship the real reviewed asset.
         let bundle = Bundle.main
-        guard bundle.url(forResource:"mazowieckie-detail",withExtension:"json",subdirectory:"generated") != nil else { return }
+        XCTAssertNotNil(bundle.url(forResource:"mazowieckie-detail",withExtension:"json",subdirectory:"generated"))
         let detail = try XCTUnwrap(NativeExpeditionDetail.load(width:1000,height:1041.7,bundle:bundle))
         XCTAssertEqual(detail.settlements.count,3687)
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
