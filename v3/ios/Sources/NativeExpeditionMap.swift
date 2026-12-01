@@ -55,11 +55,14 @@ struct NativeExpeditionMap: Decodable {
                                    subdirectory: "generated"),
               let data = try? Data(contentsOf: url), data.count < 250_000,
               let map = try? JSONDecoder().decode(Self.self, from: data),
-              map.schemaVersion == 2, map.regionID == "mazowieckie",
+              map.schemaVersion == 3, map.regionID == "mazowieckie",
               map.width.isFinite, map.height.isFinite, map.width > 0, map.height > 0,
               map.destinations.map(\.nodeID) == journey.nodes.map(\.id),
               map.destinations.map(\.chapterID) == journey.chapters.flatMap({ chapter in chapter.nodes.map { _ in chapter.id } }),
-              map.destinations.map(\.milestone) == journey.chapters.flatMap({ chapter in chapter.nodes.indices.map { $0 == chapter.nodes.count-1 } }),
+              map.destinations.filter(\.milestone).map(\.name) ==
+                  ["Radom","Kozienice","Płock","Ciechanów","Ostrołęka","Węgrów","Siedlce","Warszawa"],
+              map.destinations.enumerated().compactMap({ $0.element.milestone ? $0.offset+1 : nil }) == [3,8,16,20,24,28,31,35],
+              map.destinations.last?.name == "Warszawa",
               Set(map.destinations.map(\.name)).count == journey.nodes.count,
               map.branches.count <= 16,
               Set(map.branches.map(\.id)).count == map.branches.count,
@@ -95,15 +98,15 @@ struct NativeExpeditionMap: Decodable {
     }
 }
 
-/// The same source-ordered itinerary, grouped into its authored chapter legs.
+/// The same source-ordered itinerary, grouped into geographical travel legs.
 /// This is a read-only projection of the existing forward cursor, not a
 /// second route, a new achievement ledger, or a score gate.
 enum NativeExpeditionRoutePlan {
     struct Leg: Identifiable {
         let number: Int
-        let chapter: NativeUnifiedJourneyChapter
         let stops: [NativeExpeditionMap.Stop]
-        var id: String { chapter.id }
+        var id: Int { number }
+        var title: String { milestone?.destination.name ?? "Route" }
         var covered: Int { stops.filter(\.complete).count }
         var complete: Bool { !stops.isEmpty && covered == stops.count }
         var milestone: NativeExpeditionMap.Stop? { stops.last(where: { $0.destination.milestone }) }
@@ -112,15 +115,15 @@ enum NativeExpeditionRoutePlan {
     static func legs(stops:[NativeExpeditionMap.Stop]) -> [Leg] {
         var groups: [[NativeExpeditionMap.Stop]] = []
         for stop in stops {
-            if let last = groups.indices.last, groups[last].first?.chapter.id == stop.chapter.id {
+            if let last = groups.indices.last, groups[last].last?.destination.milestone == false {
                 groups[last].append(stop)
             } else {
                 groups.append([stop])
             }
         }
         return groups.enumerated().compactMap { index, group in
-            guard let first = group.first else { return nil }
-            return Leg(number:index+1,chapter:first.chapter,stops:group)
+            guard !group.isEmpty else { return nil }
+            return Leg(number:index+1,stops:group)
         }
     }
 }
@@ -235,12 +238,12 @@ enum NativeExpeditionReviewPlan {
     static func cards(stops:[NativeExpeditionMap.Stop], anchorID:String,
                       kinds:[NativeFocusedAssessmentKind], lessons:[Lesson],
                       records:[String:PracticeRecord], events:[NativePracticeEvent],
-                      explicitIntroductions:Set<String>, limit:Int=6) -> [NativeFocusedAssessmentCard] {
+                      explicitIntroductions:Set<String>, limit:Int=6, cumulative:Bool=false) -> [NativeFocusedAssessmentCard] {
         guard let index = stops.firstIndex(where:{ $0.id == anchorID && $0.complete }),
               limit > 0 else { return [] }
         let allowed = Set(stops.prefix(index+1).flatMap(\.node.sourceIDs))
         let chapterID = stops[index].chapter.id
-        let local = Set(stops.prefix(index+1).filter { $0.chapter.id == chapterID }.flatMap(\.node.sourceIDs))
+        let local = cumulative ? allowed : Set(stops.prefix(index+1).filter { $0.chapter.id == chapterID }.flatMap(\.node.sourceIDs))
         let kinds = Array(kinds.prefix(6))
         var queues = kinds.map { kind in
             let nearby = NativeFocusedAssessmentQueue.snapshot(kind:kind,lessons:lessons,records:records,
@@ -253,10 +256,11 @@ enum NativeExpeditionReviewPlan {
                 limit:limit,events:events,allowedIDs:allowed,
                 explicitIntroductions:explicitIntroductions)
         }
+        let bound = min(limit,16)
         var result:[NativeFocusedAssessmentCard] = []
         var seen = Set<String>()
-        while result.count < min(limit,6) && queues.contains(where:{ !$0.isEmpty }) {
-            for i in queues.indices where !queues[i].isEmpty && result.count < min(limit,6) {
+        while result.count < bound && queues.contains(where:{ !$0.isEmpty }) {
+            for i in queues.indices where !queues[i].isEmpty && result.count < bound {
                 let card = queues[i].removeFirst()
                 if seen.insert(card.id).inserted { result.append(card) }
             }
@@ -297,10 +301,10 @@ struct NativeMazowieckieExpeditionView: View {
         stops.first { $0.id == selectedID } ?? next ?? last
     }
 
-    private func cards(anchor:String,kinds:[NativeFocusedAssessmentKind]) -> [NativeFocusedAssessmentCard] {
+    private func cards(anchor:String,kinds:[NativeFocusedAssessmentKind],limit:Int=6,cumulative:Bool=false) -> [NativeFocusedAssessmentCard] {
         NativeExpeditionReviewPlan.cards(stops:stops,anchorID:anchor,kinds:kinds,lessons:learner.lessons,
             records:learner.profile.records,events:learner.profile.practiceJournal?.events ?? [],
-            explicitIntroductions:learner.openBookIntroducedIDs)
+            explicitIntroductions:learner.openBookIntroducedIDs,limit:limit,cumulative:cumulative)
     }
 
     private func availableBranches(_ map:NativeExpeditionMap) -> [NativeExpeditionMap.Branch] {
@@ -350,7 +354,7 @@ struct NativeMazowieckieExpeditionView: View {
                         Text("Next · \(next.destination.name)").font(.headline)
                         Text(next.node.title).font(.subheadline).foregroundStyle(.secondary)
                         if let leg = routeLegs.first(where: { !$0.complete }) {
-                            Text("Leg \(leg.number) of \(routeLegs.count) · \(leg.chapter.title)")
+                            Text("Leg \(leg.number) of \(routeLegs.count) · toward \(leg.title)")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         if let journey = learner.unifiedJourney, let core = learner.coreJourney {
@@ -374,7 +378,7 @@ struct NativeMazowieckieExpeditionView: View {
                 } else {
                     Label("Mazowieckie completed",systemImage:"checkmark.seal.fill")
                         .font(.headline).foregroundStyle(NativeExpeditionInk.completed)
-                    Text("All Journey 1 activities covered. Keep practising familiar material.")
+                    Text("Warszawa reached · all Journey 1 activities covered. Keep practising familiar material.")
                         .font(.subheadline).foregroundStyle(.secondary)
                     if compact {
                         Button {
@@ -405,18 +409,22 @@ struct NativeMazowieckieExpeditionView: View {
                 // A reached milestone stays available after leaving its town.
                 // Coverage is not mastery; the formative review is optional.
                 if let milestone = NativeExpeditionReviewPlan.milestone(stops:stops,selectedID:selectedID),
-                   let leg = routeLegs.first(where: { $0.id == milestone.chapter.id }) {
+                   let leg = routeLegs.first(where: { $0.milestone?.id == milestone.id }) {
                     let review = cards(anchor:milestone.id,
-                        kinds:NativeExpeditionReviewPlan.milestoneKinds(chapterID:leg.id))
+                        kinds:NativeExpeditionReviewPlan.milestoneKinds(chapterID:milestone.chapter.id),
+                        limit:milestone.destination.name == "Warszawa" ? 16 : 10,
+                        cumulative:milestone.destination.name == "Warszawa")
                     VStack(alignment:.leading,spacing:6) {
                         Label(milestone.destination.name + " reached",systemImage:"flag.checkered")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(NativeExpeditionInk.completed)
-                        Text("Leg \(leg.number) · \(leg.chapter.title) · \(leg.covered)/\(leg.stops.count) covered")
+                        Text("Leg \(leg.number) · \(leg.covered)/\(leg.stops.count) covered")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Text(milestone.destination.name == "Warszawa" ? "Journey 1 complete · cumulative review" : milestone.chapter.title)
                             .font(.caption).foregroundStyle(.secondary)
                         if !review.isEmpty {
                             Button {
-                                extraReview = .init(title:milestone.destination.name + " · Milestone review",cards:review)
+                                extraReview = .init(title:milestone.destination.name == "Warszawa" ? "Warszawa · Journey 1 capstone" : milestone.destination.name + " · Milestone review",cards:review)
                             } label: {
                                 Label("Review · \(review.count) exercises",systemImage:"arrow.clockwise")
                                     .frame(maxWidth:.infinity,alignment:.leading)
@@ -486,7 +494,7 @@ struct NativeMazowieckieExpeditionView: View {
                             } label: {
                                 VStack(alignment:.leading,spacing:3) {
                                     HStack {
-                                        Text("\(leg.number). \(leg.chapter.title)").font(.subheadline.weight(.semibold))
+                                        Text("\(leg.number). Toward \(leg.title)").font(.subheadline.weight(.semibold))
                                         Spacer()
                                         Text("\(leg.covered)/\(leg.stops.count)")
                                             .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
