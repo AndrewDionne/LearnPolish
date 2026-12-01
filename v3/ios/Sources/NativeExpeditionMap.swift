@@ -674,14 +674,21 @@ struct NativeMazowieckieExpeditionView: View {
                         atlas.draw(context:geography,origin:viewport.origin,scale:viewport.scale)
                     }
                     context.stroke(outline,with:.color(Color(white:0.21)),lineWidth:1.6)
-                    for index in stops.indices.dropFirst() {
-                        let stop = stops[index]
-                        let corridor = map.corridors.main[index-1]
-                        let leg = corridorPath(corridor,viewport:viewport)
-                        context.stroke(leg,with:.color(ink(stop)),style:StrokeStyle(
-                            lineWidth:stop.complete || stop.id == next?.id ? 1.75 : 0.65,
-                            lineCap:.round,lineJoin:.round,
-                            dash:corridor.kind == "schematic" || (!stop.complete && stop.id != next?.id) ? [3,4] : []))
+                    // Road-derived legs can share a corridor. Draw future
+                    // links first, then covered links, and the active link
+                    // last so later grey ink cannot obscure learner progress.
+                    for phase in 0...2 {
+                        for index in stops.indices.dropFirst() {
+                            let stop = stops[index]
+                            let state = stop.id == next?.id ? 2 : stop.complete ? 1 : 0
+                            guard state == phase else { continue }
+                            let corridor = map.corridors.main[index-1]
+                            let leg = corridorPath(corridor,viewport:viewport)
+                            context.stroke(leg,with:.color(ink(stop)),style:StrokeStyle(
+                                lineWidth:state > 0 ? 1.75 : 0.65,
+                                lineCap:.round,lineJoin:.round,
+                                dash:corridor.kind == "schematic" || state == 0 ? [3,4] : []))
+                        }
                     }
                     for (index,branch) in map.branches.enumerated() {
                         guard stops.contains(where:{ $0.id == branch.anchorNodeID && $0.complete }) else { continue }
