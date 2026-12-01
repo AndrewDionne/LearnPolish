@@ -113,9 +113,9 @@ struct NativeFocusedAssessmentSession: View {
                     if kind == .pronunciation {
                         Button("Skip") { advance() }
                             .disabled(audio.isRecording || audio.isStarting)
-                        Button(reviewedGeneration == audio.takeGeneration
+                        Button(reviewedGeneration == audio.takeGeneration && feedback?.hasScore == true
                                ? (index + 1 == cards.count ? "Save & finish" : "Save & next")
-                               : "Save without review") {
+                               : "Save without score") {
                             saveRecording(card)
                         }
                         .buttonStyle(.borderedProminent)
@@ -298,7 +298,7 @@ struct NativeFocusedAssessmentSession: View {
                 onReviewPhase: { generation, finished in
                     guard audio.takeGeneration == generation else { return }
                     reviewedGeneration = finished ? generation : nil
-                })
+                }, allowsRetake: false)
                 .id(card.id)
         }
         // Reference playback is withheld until the first usable take.
