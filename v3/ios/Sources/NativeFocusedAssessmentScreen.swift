@@ -279,9 +279,8 @@ struct NativeFocusedAssessmentSession: View {
             .buttonStyle(.borderedProminent).tint(.red)
         } else if !audio.usableRecording {
             Button {
-                reviewer.prewarmForPractice()
-                audio.modelReadyForTiming = { [weak reviewer] in reviewer?.preparationPhase == .ready }
-                audio.requestRecord()
+                audio.requestPronunciationRecord(reviewer: reviewer,
+                    eligible: card.item.referenceReview != "practice_only")
             } label: {
                 Label(audio.hasRecording ? "Record again" : "Record", systemImage: "mic")
             }
