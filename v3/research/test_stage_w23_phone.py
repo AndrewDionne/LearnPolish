@@ -11,7 +11,7 @@ from stage_w23_phone import stage,inspect,NAMES,FILES
 class StageW23PhoneTests(unittest.TestCase):
     def test_only_allowlisted_files_are_transferred(self):
         with tempfile.TemporaryDirectory() as tmp:
-            folder=Path(tmp)/"candidate"; folder.mkdir()
+            folder=Path(tmp).resolve()/"candidate"; folder.mkdir()
             for name in FILES: (folder/name).write_text("{}")
             package=folder/"WhistleW23.mlpackage"; package.mkdir()
             file=package/"Manifest.json"; file.write_text("{}")
