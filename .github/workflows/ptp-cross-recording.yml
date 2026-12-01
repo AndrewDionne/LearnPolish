@@ -7,6 +7,8 @@ on:
       - "v3/research/whistle_ctc_adapter.py"
       - "v3/research/test_whistle_ctc_adapter.py"
       - "v3/research/whistle_ctc_adapter_v2.py"
+      - "v3/research/whistle_minimal_pairs.py"
+      - "v3/research/test_whistle_minimal_pairs.py"
       - "v3/research/test_whistle_ctc_adapter_v2.py"
       - ".github/workflows/ptp-cross-recording.yml"
       - "v3/research/reference_smoke.py"
@@ -53,6 +55,8 @@ jobs:
             'v3/research/whistle_ctc_adapter.py' \
             'v3/research/test_whistle_ctc_adapter.py' \
             'v3/research/whistle_ctc_adapter_v2.py' \
+            'v3/research/whistle_minimal_pairs.py' \
+            'v3/research/test_whistle_minimal_pairs.py' \
             'v3/research/test_whistle_ctc_adapter_v2.py' \
             '.github/workflows/ptp-cross-recording.yml' \
             'v3/research/reference_smoke.py' \
@@ -96,6 +100,7 @@ jobs:
         run: |
           python -m unittest discover -s v3/research -p 'test_whistle_cross_recording.py' -v
           python -m unittest discover -s v3/research -p 'test_whistle_ctc_adapter*.py' -v
+          python -m unittest discover -s v3/research -p 'test_whistle_minimal_pairs.py' -v
       - name: Compile original public reference inventory
         run: node v2/frontend/scripts/prepare-content.mjs
       - name: Download pinned public test shards only (CC BY 4.0)
@@ -153,13 +158,13 @@ jobs:
           set -euo pipefail
           python v3/research/whistle_ctc_adapter.py --model-dir "$RUNNER_TEMP/whistle" --cat-source "$RUNNER_TEMP/cat-encoder" --manifest v2/frontend/public/generated/lessons.json --dictionary "$RUNNER_TEMP/polish.tsv" --splits "$RUNNER_TEMP/mswc/splits.tar.gz" --archive "$RUNNER_TEMP/mswc/audio-0.tar.gz" | tee "$RUNNER_TEMP/adapter-receipt.json"
           cat "$RUNNER_TEMP/adapter-receipt.json" >> "$GITHUB_STEP_SUMMARY"
-      - name: Compare richer frozen features with independently reserved cohort
+      - name: Compare regularized adapters and evaluate a new minimal-pair cohort
         shell: bash
         env:
           HF_HUB_OFFLINE: "1"
           TRANSFORMERS_OFFLINE: "1"
         run: |
           set -euo pipefail
-          python v3/research/whistle_ctc_adapter_v2.py --model-dir "$RUNNER_TEMP/whistle" --cat-source "$RUNNER_TEMP/cat-encoder" --manifest v2/frontend/public/generated/lessons.json --dictionary "$RUNNER_TEMP/polish.tsv" --splits "$RUNNER_TEMP/mswc/splits.tar.gz" --archive "$RUNNER_TEMP/mswc/audio-0.tar.gz" | tee "$RUNNER_TEMP/adapter-v2-receipt.json"
+          python v3/research/whistle_ctc_adapter_v2.py --model-dir "$RUNNER_TEMP/whistle" --cat-source "$RUNNER_TEMP/cat-encoder" --manifest v2/frontend/public/generated/lessons.json --dictionary "$RUNNER_TEMP/polish.tsv" --splits "$RUNNER_TEMP/mswc/splits.tar.gz" --archive "$RUNNER_TEMP/mswc/audio-0.tar.gz" --minimal-pairs | tee "$RUNNER_TEMP/adapter-v2-receipt.json"
           cat "$RUNNER_TEMP/adapter-v2-receipt.json" >> "$GITHUB_STEP_SUMMARY"
       # No clips, speaker IDs, model artifacts, or private data are uploaded.
