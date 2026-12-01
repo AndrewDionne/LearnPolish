@@ -133,8 +133,14 @@ def evaluate(rows):
     word_splits=defaultdict(set)
     signature=None
     for row in rows:
-        current=tuple(row[k] for k in ("model_revision","tokenizer_sha256","frontend_id",
-                                      "target_sha256","phone_group","sampling_protocol"))
+        # A learned adapter has its own output inventory; never masquerade
+        # its digest as the unrecovered original encoder tokenizer.
+        identities=[key for key in ("tokenizer_sha256","adapter_sha256") if key in row]
+        if len(identities)!=1:
+            raise ValueError("Exactly one original tokenizer or learned adapter identity required")
+        identity_key=identities[0]
+        current=(row["model_revision"],row[identity_key],row["frontend_id"],
+                 row["target_sha256"],row["phone_group"],row["sampling_protocol"],identity_key)
         if any(not isinstance(v,str) or not v.strip() for v in current):
             raise ValueError("Missing exact calibration provenance")
         for digest in (current[1],current[3]):
@@ -175,7 +181,7 @@ def evaluate(rows):
     dev,held=split_rows["development"],split_rows["held_out"]
     ds,hs=support(dev),support(held)
     report={"status":"ISOTONIC_RESEARCH_ONLY","learner_grade":None,"production_enabled":False,
-        "model_revision":signature[0],"tokenizer_sha256":signature[1],"frontend_id":signature[2],
+        "model_revision":signature[0],signature[6]:signature[1],"frontend_id":signature[2],
         "target_sha256":signature[3],"phone_group":signature[4],"sampling_protocol":signature[5],
         "development_support":ds,"held_out_support":hs,"bins":[],"held_out":None,
         "held_out_speaker_bootstrap":None,"reason":"Insufficient independent support"}
