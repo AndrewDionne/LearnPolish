@@ -5,6 +5,10 @@
 **Repository:** `AndrewDionne/LearnPolish` (same repository; V2 stays intact)  
 **Branch:** `ai/v3/swiftui-local-first`
 
+## Controlling owner refinement — 2026-12-01
+
+The owner approved granular, human-calibrated on-device acoustic pronunciation assessment with the existing simple colour-coded interface, plus a **single forward adaptive learning journey**. Open-book introduction is followed by embedded closed-book retrieval; tests primarily determine when and how often new material is introduced and where more practice is needed. Earlier missed or due material is automatically carried into the current or future sets; revisiting old lessons remains voluntary, never routine mandatory remediation. No fixed ratios, universal pass gate, forced repetition, or separate mode/queue management. See the controlling [UX_LEARNING_ARCHITECTURE.md decision and acceptance contract](UX_LEARNING_ARCHITECTURE.md#controlling-owner-decision--2026-12-01-continuous-adaptive-journey-and-granular-pronunciation) and [issue #171](https://github.com/AndrewDionne/LearnPolish/issues/171). This supersedes conflicting historical remote-scoring, optional-only review and linear nonadaptive exercise proposals below. Normal learning remains local-first, account-free and free of recurring speech-service cost. Implementation and physical verification remain outstanding.
+
 ## Locked product decisions
 
 1. **Real native iPhone application.** SwiftUI is the primary V3 learning interface. Not a WKWebView, website wrapper, empty prototype, or separate repository.
