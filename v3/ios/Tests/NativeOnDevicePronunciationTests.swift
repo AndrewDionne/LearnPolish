@@ -101,6 +101,22 @@ final class NativeOnDevicePronunciationTests: XCTestCase {
         XCTAssertEqual(parts.map(\.hint), [.close,.uncertain,.focus])
     }
 
+    func testDifferentLexicalBoundariesCannotProducePerfectRecognition() {
+        for (original, heard) in [("na pewno","napewno"),("naprawdę","na prawdę")] {
+            let result = NativePronunciationTextAlignment.assess(reference: original,
+                recognized: heard, sourceSegments: nil)
+            guard case .inconclusive = result else {
+                return XCTFail("Unconfirmed lexical boundaries are not pronunciation mistakes or perfect matches")
+            }
+        }
+        let normal = NativePronunciationTextAlignment.assess(reference: "Dzień dobry!",
+            recognized: " DZIEŃ,   DOBRY. ", sourceSegments: nil)
+        guard case .onDeviceRecognition(let score, _) = normal else {
+            return XCTFail("Ordinary punctuation and whitespace must not block recognition")
+        }
+        XCTAssertEqual(score,100)
+    }
+
     func testMissingAuthoredSegmentsShowOnlyOriginalWords() {
         let result = NativePronunciationTextAlignment.assess(
             reference: "Dzień dobry", recognized: "dzień dobry",
