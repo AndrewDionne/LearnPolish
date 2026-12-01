@@ -2,6 +2,7 @@
 // Reuse the source-locked V2 content compiler. No invented sample lessons.
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { compileGuidedFoundations, readGuidedSources } from './prepare-guided.mjs';
@@ -94,7 +95,36 @@ if (map.schemaVersion !== 2 || map.regionID !== 'mazowieckie' ||
 }
 fs.writeFileSync(path.join(dst,'mazowieckie-map.json'),JSON.stringify(map)+'\n');
 fs.copyFileSync(path.join(repo,'v3/content/expedition/LICENSE.txt'),path.join(dst,'expedition-map-LICENSE.txt'));
-// Detailed ODbL rendering and GIS import are deferred; do not bundle them.
+// Optional, verified immutable atlas data; no network during app builds.
+const atlasDir = path.join(repo,'v3/content/expedition');
+const detailSource = path.join(atlasDir,'mazowieckie-detail.json');
+const footprintsSource = path.join(atlasDir,'mazowieckie-footprints.json');
+if (fs.existsSync(detailSource) || fs.existsSync(footprintsSource)) {
+  const raw = fs.readFileSync(detailSource);
+  const digest = '678e8bbbe8d166c0b6868a7764253036e2ef172a0b13d0749d0ce36bec1e2c95';
+  if (raw.length !== 2454844 || createHash('sha256').update(raw).digest('hex') !== digest) {
+    throw new Error('Unexpected immutable atlas data identity');
+  }
+  const footprints = JSON.parse(fs.readFileSync(footprintsSource,'utf8'));
+  const names = [...map.destinations,...map.branches].map(d=>d.name).sort();
+  const indices = Object.values(footprints.towns).flat();
+  if (footprints.schemaVersion !== 1 || footprints.detailSHA256 !== digest ||
+      JSON.stringify(Object.keys(footprints.towns).sort()) !== JSON.stringify(names) ||
+      indices.length !== 452 || new Set(indices).size !== 452 ||
+      indices.some(i=>!Number.isInteger(i)||i<0||i>=3687) ||
+      footprints.towns['Warszawa'].length !== 166 || footprints.towns['Łochów'].length !== 0) {
+    throw new Error('Atlas settlement grouping does not match the reviewed map');
+  }
+  fs.copyFileSync(detailSource,path.join(dst,'mazowieckie-detail.json'));
+  fs.copyFileSync(footprintsSource,path.join(dst,'mazowieckie-footprints.json'));
+  fs.copyFileSync(path.join(repo,'v3/cartography/OSM_DATA_NOTICE.md'),path.join(dst,'expedition-map-ODbL.md'));
+  console.log('Verified immutable atlas data and settlement grouping');
+} else {
+  // Do not accidentally retain stale generated assets from an old worktree.
+  for (const file of ['mazowieckie-detail.json','mazowieckie-footprints.json','expedition-map-ODbL.md']) {
+    fs.rmSync(path.join(dst,file),{force:true});
+  }
+}
 const regionsSource = JSON.parse(fs.readFileSync(path.join(repo, 'v2/frontend/src/expedition/regions.json'), 'utf8'));
 if (!Array.isArray(regionsSource) || regionsSource.length !== 16 ||
     new Set(regionsSource.map(x => x.id)).size !== 16 ||

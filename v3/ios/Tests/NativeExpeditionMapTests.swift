@@ -115,4 +115,42 @@ import XCTest
         XCTAssertEqual(NativeExpeditionJourneyStatus(total:35,covered:35),.completed)
     }
 
+    func testReviewedAtlasFootprintsRequireExactNamesAndDisjointPolygonIndices() throws {
+        let names = Set((0..<41).map { "town-\($0)" }+["Warszawa","Łochów"])
+        var towns = Dictionary(uniqueKeysWithValues:names.map { ($0,[Int]()) })
+        towns["Warszawa"] = Array(0..<166)
+        towns["town-0"] = Array(166..<452)
+        func decode(_ groups:[String:[Int]], digest:String=NativeExpeditionFootprints.detailSHA) throws -> NativeExpeditionFootprints? {
+            let raw = try JSONSerialization.data(withJSONObject:[
+                "schemaVersion":1,"detailSHA256":digest,"towns":groups
+            ])
+            return NativeExpeditionFootprints.decode(raw,names:names,polygonCount:3687)
+        }
+        XCTAssertNotNil(try decode(towns))
+        XCTAssertNil(try decode(towns,digest:"wrong"))
+        towns["town-0"] = [0]+Array(167..<452)
+        XCTAssertNil(try decode(towns))
+        towns["town-0"] = [3687]+Array(167..<452)
+        XCTAssertNil(try decode(towns))
+    }
+
+    func testBundledReviewedAtlasWhenPresent() throws {
+        // Staging-only revisions may not yet have the asset. Once either
+        // asset is present, both must load and pass the real native contract.
+        let bundle = Bundle.main
+        guard bundle.url(forResource:"mazowieckie-detail",withExtension:"json",subdirectory:"generated") != nil else { return }
+        let detail = try XCTUnwrap(NativeExpeditionDetail.load(width:1000,height:1041.7,bundle:bundle))
+        XCTAssertEqual(detail.settlements.count,3687)
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:dir) }
+        let learner = LocalLearningStore(storageURL:dir.appendingPathComponent("learner.json"))
+        let map = try XCTUnwrap(learner.learningExpeditionMap)
+        let names = Set(map.destinations.map(\.name)+map.branches.map(\.name))
+        let groups = try XCTUnwrap(NativeExpeditionFootprints.load(names:names,polygonCount:detail.settlements.count,bundle:bundle))
+        let paths = NativeExpeditionDetailPaths(detail,grouping:groups)
+        XCTAssertEqual(paths.footprints.count,42)
+        XCTAssertNotNil(paths.footprints["Warszawa"])
+        XCTAssertNil(paths.footprints["Łochów"])
+    }
+
 }

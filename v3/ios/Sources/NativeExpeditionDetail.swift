@@ -74,6 +74,39 @@ struct NativeExpeditionDetail: Decodable, Sendable {
     }
 }
 
+/// Town grouping refers only to the exact reviewed land-use database.
+/// A missing town footprint is represented by a small point, never
+/// an invented municipal boundary.
+struct NativeExpeditionFootprints: Decodable, Sendable {
+    static let detailSHA = "678e8bbbe8d166c0b6868a7764253036e2ef172a0b13d0749d0ce36bec1e2c95"
+    let schemaVersion: Int
+    let detailSHA256: String
+    let towns: [String:[Int]]
+
+    static func decode(_ data:Data, names:Set<String>, polygonCount:Int) -> Self? {
+        guard data.count <= 64_000,
+              let value = try? JSONDecoder().decode(Self.self,from:data),
+              value.schemaVersion == 1, value.detailSHA256 == detailSHA,
+              Set(value.towns.keys) == names, names.count == 43,
+              polygonCount == 3687 else { return nil }
+        let indices = value.towns.values.flatMap { $0 }
+        guard indices.count == 452, Set(indices).count == indices.count,
+              indices.allSatisfy({ (0..<polygonCount).contains($0) }),
+              value.towns["Warszawa"]?.count == 166,
+              value.towns["Łochów"]?.isEmpty == true else { return nil }
+        return value
+    }
+
+    static func load(names:Set<String>,polygonCount:Int,bundle:Bundle = .main) -> Self? {
+        guard let url = bundle.url(forResource:"mazowieckie-footprints",withExtension:"json",
+                                   subdirectory:"generated"),
+              let size = try? url.resourceValues(forKeys:[.fileSizeKey]).fileSize,
+              size > 0, size <= 64_000,
+              let data = try? Data(contentsOf:url) else { return nil }
+        return decode(data,names:names,polygonCount:polygonCount)
+    }
+}
+
 /// Prebuild one path per display layer. Drag and zoom adjust the Canvas
 /// transform, not the GeoJSON decoder or a large SwiftUI view hierarchy.
 struct NativeExpeditionDetailPaths {
@@ -84,8 +117,9 @@ struct NativeExpeditionDetailPaths {
     let highway: Path
     let primary: Path
     let local: Path
+    let footprints: [String:Path]
 
-    init(_ detail:NativeExpeditionDetail) {
+    init(_ detail:NativeExpeditionDetail, grouping:NativeExpeditionFootprints? = nil) {
         func path(_ lines:[NativeExpeditionDetail.Line],closed:Bool=false) -> Path {
             var result = Path()
             for line in lines {
@@ -103,6 +137,14 @@ struct NativeExpeditionDetailPaths {
         highway = path(detail.roads["highway"] ?? [])
         primary = path(detail.roads["primary"] ?? [])
         local = path(detail.roads["local"] ?? [])
+        var groups: [String:Path] = [:]
+        if let grouping {
+            for (name,indices) in grouping.towns where !indices.isEmpty {
+                guard indices.allSatisfy({ detail.settlements.indices.contains($0) }) else { continue }
+                groups[name] = path(indices.flatMap { detail.settlements[$0] },closed:true)
+            }
+        }
+        footprints = groups
     }
 
     func draw(context:GraphicsContext,origin:CGPoint,scale:CGFloat) {
@@ -110,17 +152,27 @@ struct NativeExpeditionDetailPaths {
         var map = context
         map.translateBy(x:origin.x,y:origin.y)
         map.scaleBy(x:scale,y:scale)
-        map.fill(forest,with:.color(Color(red:0.71,green:0.77,blue:0.67)),style:FillStyle(eoFill:true))
-        map.fill(settlement,with:.color(Color(red:0.53,green:0.55,blue:0.51)),style:FillStyle(eoFill:true))
-        map.fill(water,with:.color(Color(red:0.60,green:0.76,blue:0.78)),style:FillStyle(eoFill:true))
-        map.stroke(waterways,with:.color(Color(red:0.42,green:0.63,blue:0.68)),
-            style:StrokeStyle(lineWidth:0.8/scale,lineCap:.round,lineJoin:.round))
-        let road = Color(red:0.42,green:0.44,blue:0.41)
-        map.stroke(local,with:.color(road.opacity(0.20)),
-            style:StrokeStyle(lineWidth:0.35/scale,lineCap:.round,lineJoin:.round))
-        map.stroke(primary,with:.color(road.opacity(0.30)),
+        map.fill(forest,with:.color(Color(red:0.79,green:0.80,blue:0.78)),style:FillStyle(eoFill:true))
+        map.fill(water,with:.color(Color(red:0.85,green:0.85,blue:0.84)),style:FillStyle(eoFill:true))
+        map.fill(settlement,with:.color(Color(red:0.34,green:0.35,blue:0.34)),style:FillStyle(eoFill:true))
+        map.stroke(waterways,with:.color(Color(red:0.65,green:0.67,blue:0.66)),
+            style:StrokeStyle(lineWidth:0.65/scale,lineCap:.round,lineJoin:.round))
+        map.stroke(local,with:.color(Color(red:0.83,green:0.83,blue:0.82)),
+            style:StrokeStyle(lineWidth:0.26/scale,lineCap:.round,lineJoin:.round))
+        map.stroke(primary,with:.color(Color(red:0.75,green:0.75,blue:0.74)),
+            style:StrokeStyle(lineWidth:0.38/scale,lineCap:.round,lineJoin:.round))
+        map.stroke(highway,with:.color(Color(red:0.66,green:0.67,blue:0.65)),
             style:StrokeStyle(lineWidth:0.55/scale,lineCap:.round,lineJoin:.round))
-        map.stroke(highway,with:.color(road.opacity(0.42)),
-            style:StrokeStyle(lineWidth:0.85/scale,lineCap:.round,lineJoin:.round))
+    }
+
+    func drawFootprint(_ name:String,color:Color,context:GraphicsContext,origin:CGPoint,scale:CGFloat) {
+        guard let footprint = footprints[name], scale > 0 else { return }
+        var map = context
+        map.translateBy(x:origin.x,y:origin.y)
+        map.scaleBy(x:scale,y:scale)
+        map.fill(footprint,with:.color(color),style:FillStyle(eoFill:true))
+        map.stroke(footprint,with:.color(Color(white:0.21)),
+            style:StrokeStyle(lineWidth:0.28/scale,lineCap:.round,lineJoin:.round))
+
     }
 }

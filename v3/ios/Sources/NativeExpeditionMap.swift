@@ -131,8 +131,8 @@ struct NativeExpeditionViewport {
 
 
 enum NativeExpeditionInk {
-    static let completed = Color(red:0.11,green:0.36,blue:0.78)
-    static let next = Color(red:1.0,green:0.76,blue:0.14)
+    static let completed = Color(red:0.13,green:0.36,blue:0.66)
+    static let next = Color(red:0.965,green:0.733,blue:0.196)
     static let ahead = Color(red:0.62,green:0.63,blue:0.64)
 }
 
@@ -205,6 +205,8 @@ struct NativeMazowieckieExpeditionView: View {
     @State private var extraReview:ExtraReview?
     @State private var branchID:String?
     @State private var selectedID:String?
+    @State private var atlas:NativeExpeditionDetailPaths?
+    @State private var attemptedAtlasLoad = false
     @State private var overview = false
     @State private var pan:CGSize = .zero
     @GestureState private var translation:CGSize = .zero
@@ -376,8 +378,30 @@ struct NativeMazowieckieExpeditionView: View {
                             }
                         }
                     }
-                    Text("Illustrative learning route · boundaries: Polska GeoJSON (MIT)")
-                        .font(.caption2).foregroundStyle(.secondary)
+                }
+                VStack(alignment:.leading,spacing:2) {
+                    Text("Learning route · boundary: Polska GeoJSON (MIT)")
+                    if atlas != nil {
+                        Link("© OpenStreetMap contributors · Geofabrik · ODbL",
+                             destination:URL(string:"https://www.openstreetmap.org/copyright")!)
+                    }
+                }.font(.caption2).foregroundStyle(.secondary)
+            }
+            .task {
+                guard !attemptedAtlasLoad else { return }
+                attemptedAtlasLoad = true
+                let width = map.width, height = map.height
+                let names = Set(map.destinations.map(\.name)+map.branches.map(\.name))
+                let loaded = await Task.detached(priority:.utility) {
+                    guard let data = NativeExpeditionDetail.load(width:width,height:height),
+                          let grouping = NativeExpeditionFootprints.load(names:names,polygonCount:data.settlements.count)
+                    else { return Optional<(NativeExpeditionDetail,NativeExpeditionFootprints)>.none }
+                    return (data,grouping)
+                }.value
+                if let loaded, !Task.isCancelled {
+                    atlas = NativeExpeditionDetailPaths(loaded.0,grouping:loaded.1)
+                } else if Task.isCancelled {
+                    attemptedAtlasLoad = false
                 }
             }
             .onChange(of:next?.id) { _,_ in
@@ -405,7 +429,12 @@ struct NativeMazowieckieExpeditionView: View {
     }
 
     private func mapWindow(_ map:NativeExpeditionMap) -> some View {
-        GeometryReader { proxy in
+        let stops = self.stops
+        let next = stops.first { !$0.complete }
+        let last = stops.last { $0.complete }
+        let atlas = self.atlas
+        let available = availableBranches(map)
+        return GeometryReader { proxy in
             let size = proxy.size
             let fit = NativeExpeditionViewport(size:size,mapWidth:CGFloat(map.width),
                 mapHeight:CGFloat(map.height),zoom:1,pan:.zero)
@@ -428,15 +457,20 @@ struct NativeMazowieckieExpeditionView: View {
                         for point in ring.dropFirst() { outline.addLine(to:viewport.point(point)) }
                         outline.closeSubpath()
                     }
-                    context.fill(outline,with:.color(Color(red:0.90,green:0.90,blue:0.89)),style:FillStyle(eoFill:true))
-                    context.stroke(outline,with:.color(Color(red:0.30,green:0.30,blue:0.30)),lineWidth:1.4)
+                    context.fill(outline,with:.color(Color(red:0.96,green:0.96,blue:0.945)),style:FillStyle(eoFill:true))
+                    var geography = context
+                    geography.clip(to:outline,style:FillStyle(eoFill:true))
+                    if let atlas {
+                        atlas.draw(context:geography,origin:viewport.origin,scale:viewport.scale)
+                    }
+                    context.stroke(outline,with:.color(Color(white:0.21)),lineWidth:1.6)
                     for index in stops.indices.dropFirst() {
                         let stop = stops[index]
                         var leg = Path()
                         leg.move(to:viewport.point(stops[index-1].destination.point))
                         leg.addLine(to:viewport.point(stop.destination.point))
                         context.stroke(leg,with:.color(ink(stop)),style:StrokeStyle(
-                            lineWidth:stop.complete || stop.id == next?.id ? 3 : 1,
+                            lineWidth:stop.complete || stop.id == next?.id ? 1.75 : 0.65,
                             lineCap:.round,lineJoin:.round,
                             dash:stop.complete || stop.id == next?.id ? [] : [3,4]))
                     }
@@ -451,14 +485,23 @@ struct NativeMazowieckieExpeditionView: View {
                         context.stroke(Path(ellipseIn:CGRect(x:p.x-4,y:p.y-4,width:8,height:8)),
                             with:.color(NativeExpeditionInk.completed),lineWidth:1.5)
                     }
-                    // Full-region markers remain small so 35 towns do not
-                    // obscure the itinerary. Local highlighted markers sit above.
+                    // Actual built-up polygons are coloured only for covered
+                    // or next main stops. Unassigned and future areas stay
+                    // charcoal. A small dot is reserved for missing geometry.
                     for stop in stops {
-                        let p = viewport.point(stop.destination.point)
-                        let radius:CGFloat = stop.destination.milestone ? 5.5 : 3.2
-                        let mark = Path(ellipseIn:CGRect(x:p.x-radius,y:p.y-radius,width:radius*2,height:radius*2))
-                        context.fill(mark,with:.color(ink(stop)))
-                        context.stroke(mark,with:.color(Color.white),lineWidth:0.7)
+                        let name = stop.destination.name
+                        let highlighted = stop.complete || stop.id == next?.id
+                        if let atlas, atlas.footprints[name] != nil {
+                            if highlighted {
+                                atlas.drawFootprint(name,color:ink(stop),context:geography,
+                                    origin:viewport.origin,scale:viewport.scale)
+                            }
+                        } else {
+                            let p = viewport.point(stop.destination.point)
+                            let radius:CGFloat = highlighted ? 3 : stop.destination.milestone ? 2.5 : 1.6
+                            let mark = Path(ellipseIn:CGRect(x:p.x-radius,y:p.y-radius,width:radius*2,height:radius*2))
+                            context.fill(mark,with:.color(ink(stop)))
+                        }
                     }
                 }
                 .contentShape(Rectangle())
@@ -478,28 +521,28 @@ struct NativeMazowieckieExpeditionView: View {
                     let p = viewport.point(stop.destination.point)
                     let prominent = stop.id == next?.id || stop.id == last?.id || stop.id == selectedID
                     Button { selectedID = stop.id; branchID = nil } label: {
-                        Circle().fill(ink(stop))
-                            .frame(width:prominent ? 16 : stop.destination.milestone ? 12 : 7,
-                                   height:prominent ? 16 : stop.destination.milestone ? 12 : 7)
-                            .overlay { Circle().stroke(Color.white,lineWidth:1.5) }
+                        // Separate hit targets from visual cartographic marks.
+                        Color.clear
                             .frame(width:prominent ? 44 : 26,height:prominent ? 44 : 26)
                             .contentShape(Rectangle())
                     }.buttonStyle(.plain).position(p)
-                    .zIndex(prominent ? 2 : 1)
+                    .zIndex(stop.id == next?.id ? 3 : prominent ? 2 : 1)
                     .accessibilityLabel(stop.destination.name + ", " + stop.node.title)
                     .accessibilityValue(stop.complete ? "Visited" : stop.id == next?.id ? "Next" : "Ahead")
                     if prominent {
+                        // Stagger the previous and next labels. No white
+                        // pills, oversized map pins or cartoon badges.
                         Text(stop.destination.name)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Color.black)
-                            .padding(.horizontal,5).padding(.vertical,2)
-                            .background(Color.white.opacity(0.90),in:RoundedRectangle(cornerRadius:4))
+                            .font(.caption2.weight(stop.id == next?.id ? .semibold : .regular))
+                            .foregroundStyle(Color(white:0.15))
+                            .shadow(color:.white,radius:1)
                             .fixedSize()
-                            .position(x:min(size.width-48,max(48,p.x)),y:min(size.height-15,max(15,p.y-21)))
-                            .allowsHitTesting(false).accessibilityHidden(true).zIndex(3)
+                            .position(x:min(size.width-52,max(52,p.x)),
+                                y:min(size.height-14,max(14,p.y+(stop.id == last?.id ? 16 : -16))))
+                            .allowsHitTesting(false).accessibilityHidden(true).zIndex(4)
                     }
                 }
-                ForEach(availableBranches(map).filter { branch in
+                ForEach(available.filter { branch in
                     let p = viewport.point(branch.point)
                     return !overview && p.x >= 14 && p.y >= 14 && p.x <= size.width-14 && p.y <= size.height-14
                 }) { branch in
@@ -513,9 +556,8 @@ struct NativeMazowieckieExpeditionView: View {
                     }.buttonStyle(.plain).position(p)
                     .accessibilityLabel(branch.name + ", optional " + branch.kind.title)
                     if branchID == branch.id {
-                        Text(branch.name).font(.caption.weight(.semibold))
-                            .foregroundStyle(Color.black).padding(4)
-                            .background(Color.white.opacity(0.9),in:RoundedRectangle(cornerRadius:4))
+                        Text(branch.name).font(.caption2.weight(.medium))
+                            .foregroundStyle(Color(white:0.15)).shadow(color:.white,radius:1)
                             .position(x:min(size.width-48,max(48,p.x)),y:max(15,p.y-21))
                             .allowsHitTesting(false)
                     }
