@@ -58,4 +58,16 @@ import XCTest
         XCTAssertNil(try decode(fixture))
     }
 
+    func testStoreAndMapShareForwardCursorWithoutXP() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:dir) }
+        let learner = LocalLearningStore(storageURL:dir.appendingPathComponent("learner.json"))
+        let map = try XCTUnwrap(learner.learningExpeditionMap)
+        XCTAssertEqual(learner.expeditionStops.count,8)
+        XCTAssertEqual(learner.expeditionStops.filter(\.complete).count,0)
+        XCTAssertEqual(learner.expeditionStops.reduce(0) { $0 + $1.covered },learner.adaptiveJourneyCoveredCount)
+        XCTAssertEqual(learner.expedition.totalXP,0)
+        XCTAssertEqual(learner.expeditionStops.map(\.id),map.destinations.map(\.chapterID))
+    }
+
 }

@@ -157,6 +157,27 @@ struct HomeScreen: View {
 
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Continue your journey").font(.headline)
+                        let stops = learner.expeditionStops
+                        if !stops.isEmpty {
+                            let next = stops.first { !$0.complete }
+                            HStack(alignment:.center,spacing:10) {
+                                Image(systemName:next == nil ? "checkmark.seal.fill" : "location.circle.fill")
+                                    .font(.title2)
+                                    .foregroundStyle(Color(red:0.20,green:0.49,blue:0.36))
+                                VStack(alignment:.leading,spacing:3) {
+                                    Text(next.map { "Travelling to " + $0.destination.name } ?? "Mazowieckie explored")
+                                        .font(.subheadline.weight(.semibold))
+                                    Text("\(stops.filter(\.complete).count) of \(stops.count) destinations reached")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button { navigation.tab = .expedition } label: {
+                                    Image(systemName:"map").frame(width:44,height:44)
+                                }
+                                .buttonStyle(.bordered)
+                                .accessibilityLabel("Open learning expedition map")
+                            }
+                        }
                         if learner.unifiedJourneyStepsTotal > 0 {
                             ProgressView(value: Double(learner.adaptiveJourneyCoveredCount),
                                          total: Double(learner.unifiedJourneyStepsTotal))
@@ -341,9 +362,9 @@ struct LibraryScreen: View {
                         Label("Journey 1 · First words to conversations",
                               systemImage: "point.topleft.down.curvedto.point.bottomright.up")
                             .font(.headline)
-                        Text("\(learner.unifiedJourneyStepsCompleted) of \(learner.unifiedJourneyStepsTotal) original activities practised")
+                        Text("\(learner.adaptiveJourneyCoveredCount) of \(learner.unifiedJourneyStepsTotal) activities covered in order")
                             .font(.subheadline).foregroundStyle(.secondary)
-                        ProgressView(value: Double(learner.unifiedJourneyStepsCompleted),
+                        ProgressView(value: Double(learner.adaptiveJourneyCoveredCount),
                                      total: Double(max(learner.unifiedJourneyStepsTotal, 1)))
                     }
                     .padding(.vertical, 6)

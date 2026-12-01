@@ -127,9 +127,8 @@ struct NativeMazowieckieExpeditionView: View {
     private let current = Color(red:0.68,green:0.46,blue:0.12)
 
     var body: some View {
-        if let journey = learner.unifiedJourney,
-           let map = NativeExpeditionMap.load(journey:journey) {
-            let stops = map.stops(journey:journey,coveredPrefix:learner.adaptiveJourneyCoveredCount)
+        if let map = learner.learningExpeditionMap {
+            let stops = learner.expeditionStops
             let next = stops.first { !$0.complete }
             let selected = stops.first { $0.id == selectedID } ?? next ?? stops.last
             VStack(alignment:.leading,spacing:12) {
@@ -288,6 +287,41 @@ struct NativeMazowieckieExpeditionView: View {
                         }
                     }.padding().frame(maxWidth:.infinity,alignment:.leading)
                         .background(.thinMaterial,in:RoundedRectangle(cornerRadius:16))
+                }
+                let reached = stops.filter(\.complete)
+                if !reached.isEmpty {
+                    VStack(alignment:.leading,spacing:10) {
+                        HStack {
+                            Text("Your passport").font(.headline)
+                            Spacer()
+                            Text("\(reached.count) stamps").font(.caption).foregroundStyle(.secondary)
+                        }
+                        // Stamps are a projection of genuine arrivals. No
+                        // invented travel dates, XP, collectible purchase,
+                        // separate persistence or second completion system.
+                        ScrollView(.horizontal,showsIndicators:false) {
+                            HStack(spacing:10) {
+                                ForEach(reached) { stop in
+                                    Button { selectedID = stop.id } label: {
+                                        VStack(spacing:5) {
+                                            Image(systemName:"seal.fill").font(.title2)
+                                            Text(stop.destination.name)
+                                                .font(.caption.weight(.semibold))
+                                                .lineLimit(1)
+                                        }
+                                        .foregroundStyle(visited)
+                                        .frame(width:104,height:76)
+                                        .background(visited.opacity(0.08),in:RoundedRectangle(cornerRadius:12))
+                                        .overlay {
+                                            RoundedRectangle(cornerRadius:12)
+                                                .strokeBorder(visited.opacity(0.45),style:StrokeStyle(lineWidth:1,dash:[4,3]))
+                                        }
+                                    }.buttonStyle(.plain)
+                                    .accessibilityLabel("Visited " + stop.destination.name)
+                                }
+                            }.padding(.vertical,2)
+                        }
+                    }
                 }
                 // A compact accessible alternative to geographic taps. This
                 // also makes closely spaced towns easy to select.

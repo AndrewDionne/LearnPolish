@@ -23,3 +23,7 @@ Use the dated Geofabrik public Mazowieckie free shapefile archive (2026-11-01). 
 ## Detailed-layer rendering contract
 
 The optional reviewed ODbL map is copied into offline assets only if `v3/content/expedition/mazowieckie-detail.json` exists. Native loading validates schema, fixed source identity, dimensions, bounded finite geometry and all display classes. Decode once off the UI thread, prepare one vector path per class, draw using the existing viewport transform. Woodland, built-up areas, water and hairline roads remain visually subordinate to destination markers and gold/green learning route. A missing or malformed optional layer falls back to the simple map; no runtime download. Attribution changes to OSM only when the detailed layer is actually loaded. A synthetic contract test does not imply the GIS job has succeeded.
+
+## Home and passport integration
+
+The existing Home Continue card shows the current geographical destination and number of arrived destinations, plus a small Map shortcut; the normal Continue action and existing adaptive route remain unchanged. The Expedition passport is a derived display of visited destinations, with no fabricated timestamps, purchases, separate progress ledger or XP. The Library overview uses the same contiguous forward coverage label; individual optional chapter visits retain their genuine source progress. Cache the small base map at catalog load, independently of optional detailed map decode.

@@ -98,6 +98,9 @@ struct LocalProgressBackup: Identifiable {
     @Published private(set) var touristCatalog: TouristCatalog?
     @Published private(set) var coreJourney: CoreJourney?
     @Published private(set) var unifiedJourney: NativeUnifiedJourney?
+    // Optional geography is loaded once with the catalog. It must not
+    // prevent learning when the experimental map is absent.
+    private(set) var learningExpeditionMap: NativeExpeditionMap?
     @Published private(set) var regions: [PolandRegion] = []
     @Published private(set) var catalogError: String?
     @Published private(set) var saveError: String?
@@ -147,6 +150,7 @@ struct LocalProgressBackup: Identifiable {
             lessons = source
             coreJourney = journey
             unifiedJourney = unified
+            learningExpeditionMap = NativeExpeditionMap.load(journey:unified)
             regions = sourceRegions
             guidedFoundations = guided
             soundStudio = sourceSounds
@@ -308,6 +312,11 @@ struct LocalProgressBackup: Identifiable {
         guard let journey = unifiedJourney else { return 0 }
         return adaptiveJourneyNextNode.flatMap { next in journey.nodes.firstIndex { $0.id == next.id } }
             ?? journey.nodes.count
+    }
+
+    var expeditionStops: [NativeExpeditionMap.Stop] {
+        guard let map = learningExpeditionMap, let journey = unifiedJourney else { return [] }
+        return map.stops(journey:journey,coveredPrefix:adaptiveJourneyCoveredCount)
     }
 
     func adaptiveInsertionCards(inline: Bool, now: Date = Date()) -> [NativeFocusedAssessmentCard] {
