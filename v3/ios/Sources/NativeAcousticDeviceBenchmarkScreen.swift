@@ -18,6 +18,11 @@ struct NativeAcousticDeviceBenchmarkScreen: View {
         List {
             Section("Current product comparison") {
                 NavigationLink {
+                    NativeW23ParityScreen()
+                } label: {
+                    Label("W23 public reference benchmark", systemImage: "checkmark.seal")
+                }
+                NavigationLink {
                     NativeW23ShadowScreen(controller: reviewer.w23Shadow)
                 } label: {
                     Label("Compare real practice takes", systemImage: "waveform.path")

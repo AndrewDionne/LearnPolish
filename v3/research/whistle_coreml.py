@@ -49,12 +49,16 @@ def main():
                    help="Combine a private fixed W23 adapter with the original encoder; local-only")
     args = p.parse_args()
     if args.adapter_json:
-        if args.native_fixtures or args.compression_study:
-            p.error("Adapter candidate uses a separate output contract; no legacy fixtures/compression")
+        if args.compression_study:
+            p.error("Adapter candidate uses a separate compression acceptance contract")
         output = args.output.resolve()
         repo = Path(__file__).resolve().parents[2]
         if repo in output.parents or output.exists() or output.suffix != ".mlpackage":
             p.error("Choose a new .mlpackage outside the repository")
+        if args.native_fixtures:
+            fixture = args.native_fixtures.resolve()
+            if repo in fixture.parents or fixture.exists():
+                p.error("Choose a new public-reference fixture outside the repository")
     import coremltools as ct
     import numpy as np
     import torch
@@ -167,8 +171,11 @@ def main():
         if len(fixtures) != len(selected):
             raise ValueError("Incomplete native public audio fixtures")
         with args.native_fixtures.open("x", encoding="utf-8") as f:
-            json.dump({"schema": 1, "model_revision": REVISION, "fixtures": fixtures},
-                      f, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+            contract = {"schema": 1, "model_revision": REVISION, "fixtures": fixtures}
+            if adapter_metadata:
+                contract.update(schema=2, adapter_sha256=adapter_metadata["adapter_sha256"],
+                                classes=classes, production_enabled=False)
+            json.dump(contract, f, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
 
     # A flexible time axis keeps original utterance lengths. FP32 is the
     # initial reference conversion; FP16/quantization needs separate evidence.

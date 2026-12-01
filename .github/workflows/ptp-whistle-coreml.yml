@@ -8,6 +8,9 @@ on:
       - "v3/research/whistle_minimal_pairs.py"
       - "v3/research/whistle_counterfactual.py"
       - "v3/research/prepare_w23_local.sh"
+      - "v3/ios/Sources/NativeW23ParitySuite.swift"
+      - "v3/ios/Sources/NativeW23AcousticEncoder.swift"
+      - "v3/ios/scripts/NativeW23ParityProbe.swift"
       - "v3/ios/scripts/NativeAcousticParityProbe.swift"
       - "v3/ios/Sources/NativeAcousticEncoder.swift"
       - "v3/ios/Sources/NativeAcousticParitySuite.swift"
@@ -87,6 +90,13 @@ jobs:
         run: |
           bash v3/research/research_scope.sh \
             'v3/research/prepare_w23_local.sh' \
+            'v3/ios/Sources/NativeW23ParitySuite.swift' \
+            'v3/ios/Sources/NativeW23AcousticEncoder.swift' \
+            'v3/ios/Sources/NativeAcousticEncoder.swift' \
+            'v3/ios/Sources/NativeAcousticParitySuite.swift' \
+            'v3/ios/Sources/NativeKaldiFbank.swift' \
+            'v3/ios/Sources/NativePosteriorReference.swift' \
+            'v3/ios/scripts/NativeW23ParityProbe.swift' \
             'v3/research/whistle_coreml.py' \
             'v3/research/whistle_adapter_export.py' \
             'v3/research/whistle_ctc_adapter_v2.py' \

@@ -57,7 +57,19 @@ test -s "$OUT/w23-adapter-local.json"
 "$P" v3/research/whistle_coreml.py \
   --model-dir "$INPUT/whistle" --cat-source "$INPUT/cat-encoder" --manifest "$MANIFEST" \
   --adapter-json "$OUT/w23-adapter-local.json" --output "$OUT/WhistleW23.mlpackage" \
+  --native-fixtures "$OUT/w23-public-fixtures.json" \
   | tee "$OUT/conversion-receipt.jsonl"
+ADAPTER_DIGEST="$(shasum -a 256 "$OUT/w23-adapter-local.json" | awk '{print $1}')"
+swiftc -O -swift-version 5 -D PTP_RESEARCH_CLI -parse-as-library \
+  v3/ios/Sources/NativeKaldiFbank.swift \
+  v3/ios/Sources/NativePosteriorReference.swift \
+  v3/ios/Sources/NativeAcousticEncoder.swift \
+  v3/ios/Sources/NativeAcousticParitySuite.swift \
+  v3/ios/Sources/NativeW23AcousticEncoder.swift \
+  v3/ios/Sources/NativeW23ParitySuite.swift \
+  v3/ios/scripts/NativeW23ParityProbe.swift \
+  -o "$OUT/native-w23-probe"
+"$OUT/native-w23-probe" "$OUT" "$ADAPTER_DIGEST" cpu | tee "$OUT/native-w23-receipt.json"
 "$P" - "$OUT" "$(git rev-parse HEAD)" <<'PYTHON'
 import hashlib,json,sys
 from pathlib import Path
@@ -75,14 +87,20 @@ assert fit["selected_on_validation"]=="hidden_frame" and fit["weights_exported"]
 assert fit["local_export_receipt"]["sha256"]==converted["adapter_sha256"]==digest
 assert fit["local_export_receipt"]["classes"]==converted["classes"]
 assert (out/"WhistleW23.mlpackage").is_dir()
+native=receipt("native-w23-receipt.json","NATIVE_W23_PUBLIC_PCM_PARITY_PASS")
+assert native["adapterSHA256"]==digest and native["classes"]==converted["classes"]
+assert native["runtime"]=="macOS" and len(native["rows"])==13 and native["compute"]=="cpu"
 summary={"status":"W23_LOCAL_PRODUCT_CANDIDATE_PREPARED","source_commit":sys.argv[2],
          "adapter_sha256":digest,"classes":converted["classes"],
          "package_bytes":converted["package_bytes"],"conversion_probes":len(converted["probes"]),
          "max_abs_delta":max(row["max_abs_delta"] for row in converted["probes"]),
+         "native_public_pcm_probes":len(native["rows"]),
+         "native_max_abs_delta":max(row["maximumDelta"] for row in native["rows"]),
+         "native_warm_median_ms":sorted(row["inferenceMilliseconds"][-1] for row in native["rows"])[6],
          "learner_grade":None,"production_enabled":False}
 (out/"receipt.json").write_text(json.dumps(summary,indent=2)+"\n")
 print(json.dumps(summary))
 PYTHON
-echo "Local preparation passed. Copy only WhistleW23.mlpackage into a private iPhone Files folder for the DEBUG comparison."
+echo "Local preparation passed. Copy WhistleW23.mlpackage and w23-public-fixtures.json into a private iPhone Files folder for the DEBUG benchmark and comparison."
 echo "Adapter SHA-256 and exact candidate receipt: $OUT/receipt.json"
 echo "No learner grading, upload or distribution is authorized by this receipt."
