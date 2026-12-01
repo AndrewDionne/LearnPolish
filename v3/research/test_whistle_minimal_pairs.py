@@ -1,5 +1,5 @@
 import unittest
-from whistle_minimal_pairs import select_pairs, compare, summarize
+from whistle_minimal_pairs import select_pairs, compare, summarize, metadata, available_audio_keys, PRIORITY_CONTRASTS
 
 
 class MinimalPairTests(unittest.TestCase):
@@ -13,6 +13,49 @@ class MinimalPairTests(unittest.TestCase):
         self.assertEqual(pairs,[("kasa","kasza",("s̪","ʂ"))])
         self.assertEqual(select_pairs(entries,speakers,{"kasa","duplicate","different"},
                                       {"k","a","s̪","ʂ","ɛ"}),[])
+
+    def test_unused_split_selects_only_available_unseen_priority_pairs(self):
+        import csv, io, tarfile, tempfile
+        from pathlib import Path
+        entries={"kasa":{("k","a","s̪","a")},"kasza":{("k","a","ʂ","a")},
+                 "testword":{("k","a","ɕ","a")}}
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)
+            split=folder/"splits.tar.gz"
+            audio=folder/"audio.tar.gz"
+            keys=set()
+            with tarfile.open(split,"w:gz") as tar:
+                for partition in ("test","dev"):
+                    buf=io.StringIO()
+                    writer=csv.writer(buf)
+                    writer.writerow(["path","word","valid","speaker","gender"])
+                    for word in entries:
+                        for i in range(5):
+                            key=f"{partition}-{word}-{i}"
+                            writer.writerow([key+".opus",word,"true","speaker"+str(i),"NA"])
+                            if partition=="dev" and word!="testword": keys.add(key)
+                    raw=buf.getvalue().encode()
+                    member=tarfile.TarInfo(partition+".csv")
+                    member.size=len(raw)
+                    tar.addfile(member,io.BytesIO(raw))
+            with tarfile.open(audio,"w:gz") as tar:
+                for key in sorted(keys):
+                    raw=b"fixture"
+                    member=tarfile.TarInfo(key+".opus")
+                    member.size=len(raw)
+                    tar.addfile(member,io.BytesIO(raw))
+            available=available_audio_keys(audio)
+            self.assertEqual(available,keys)
+            lookup,pairs=metadata(split,entries,set(),{"speaker0"},
+                {"k","a","s̪","ʂ","ɕ"},split_name="dev",
+                contrasts=PRIORITY_CONTRASTS,available_keys=available)
+            self.assertEqual(pairs,[("kasa","kasza",("s̪","ʂ"))])
+            self.assertEqual(len(lookup),8)
+            self.assertTrue(set(lookup)<=available)
+            self.assertFalse(any(s=="speaker0" for _,_,s in lookup.values()))
+            self.assertFalse(metadata(split,entries,{"kasa"},{"speaker0"},
+                {"k","a","s̪","ʂ","ɕ"},split_name="dev",
+                contrasts=PRIORITY_CONTRASTS,available_keys=available)[1])
 
     def test_direction_and_abstention(self):
         import math
