@@ -1,5 +1,25 @@
 # Mazowieckie learning expedition — proof of concept
 
+## CONTROLLING OWNER APPROVAL — Warsaw final capstone (2026-12-01)
+
+Owner approved the revised route and three refinements: cleaner geographic loop, substantial major-city formative reviews, and road-corridor-following visual connections. Warszawa MUST be the last destination, not an early milestone. Preserve M08 atlas style, M09 Warsaw density, original learning IDs/order and saved progress, blue covered/yellow next/grey ahead; no new colours or map redesign.
+
+Approved geographical legs (all 35 original towns, in order; last town of each leg is a milestone):
+1. Szydłowiec → Skaryszew → Radom
+2. Iłża → Lipsko → Zwoleń → Pionki → Kozienice
+3. Warka → Grójec → Mszczonów → Żyrardów → Grodzisk Mazowiecki → Błonie → Sochaczew → Płock
+4. Sierpc → Raciąż → Płońsk → Ciechanów
+5. Mława → Przasnysz → Maków Mazowiecki → Ostrołęka
+6. Różan → Wyszków → Łochów → Węgrów
+7. Sokołów Podlaski → Mordy → Siedlce
+8. Góra Kalwaria → Piaseczno → Pruszków → Warszawa (final capstone)
+
+Important reconciliation: approved geographic leg sizes [3,5,8,4,4,4,3,4] differ from the curriculum's [3,5,5,7,4,4,4,3]. Treat geographic legs as a presentation of sequential source stops, not a curriculum reorder. Retain the immutable 35 activity IDs in original order and their actual chapter membership; geographic leg labels describe towns, current learning labels describe real source content. Do not silently relocate prerequisites or fabricate an extra exercise. Branches retain their eight physical anchor towns, skills, stable branch IDs and familiar-source eligibility; resolve new anchor node IDs from the remapped town order. Previously saved source practice remains, although displayed geographical visits are remapped in this draft.
+
+M14A remap and validate; M14B generate bounded offline road-derived corridor paths (no directions claim, no network/route service; explicit fallback if disconnected); M14C richer major-city and cumulative Warsaw review using actual taught material, no pass gate. Then cumulative verification and owner visual/physical acceptance. Earlier route and 12/35 Warsaw review records are historical; new Warsaw-next position is 34/35. Baseline `ae735dfac9750d1100b692b8e397d40fcd5915e9`.
+
+---
+
 ## CONTROLLING OWNER CLARIFICATION — 2026-12-01 — Warsaw destination density
 
 **Resume from the reviewed M08 atlas, not a new map concept.** Owner reattached the exact full-region/local review and original Calque concept. The owner likes the existing cartography. Their earlier request for more colour specifically means a denser coloured urban footprint for Warszawa: the current gold highlight reads as scattered individual parcels, whereas a major city should read as a coherent, dense population centre. The owner did NOT request teal future towns, violet branches, a new semantic palette or a route redesign. Keep charcoal boundary, muted road network, grey vegetation/water, quiet settlement base, blue covered, yellow next, grey ahead. Keep the 35-stop route and eight optional branches provisional until the next separate route-planning review.
