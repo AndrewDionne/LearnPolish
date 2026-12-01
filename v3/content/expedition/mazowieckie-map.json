@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "regionID": "mazowieckie",
   "name": "Mazowieckie",
   "width": 1000,
@@ -3402,90 +3402,6 @@
     {
       "nodeID": "g:everyday-replies",
       "chapterID": "basic-vocabulary",
-      "name": "Góra Kalwaria",
-      "longitude": 21.21,
-      "latitude": 51.98,
-      "point": {
-        "x": 504.2,
-        "y": 633.6
-      },
-      "milestone": false,
-      "labelX": 1,
-      "labelY": -1
-    },
-    {
-      "nodeID": "l:Conversation_1",
-      "chapterID": "basic-vocabulary",
-      "name": "Piaseczno",
-      "longitude": 21.02,
-      "latitude": 52.08,
-      "point": {
-        "x": 455.1,
-        "y": 591.3
-      },
-      "milestone": false,
-      "labelX": 1,
-      "labelY": -1
-    },
-    {
-      "nodeID": "l:numbers_1-20",
-      "chapterID": "basic-vocabulary",
-      "name": "Warszawa",
-      "longitude": 21.01,
-      "latitude": 52.23,
-      "point": {
-        "x": 452.5,
-        "y": 528
-      },
-      "milestone": true,
-      "labelX": 1,
-      "labelY": -1
-    },
-    {
-      "nodeID": "g:grammar:requests",
-      "chapterID": "first-sentences",
-      "name": "Pruszków",
-      "longitude": 20.8,
-      "latitude": 52.17,
-      "point": {
-        "x": 398.2,
-        "y": 553.4
-      },
-      "milestone": false,
-      "labelX": 1,
-      "labelY": -1
-    },
-    {
-      "nodeID": "g:grammar:where",
-      "chapterID": "first-sentences",
-      "name": "Grodzisk Mazowiecki",
-      "longitude": 20.63,
-      "latitude": 52.1,
-      "point": {
-        "x": 354.3,
-        "y": 582.9
-      },
-      "milestone": false,
-      "labelX": 1,
-      "labelY": -1
-    },
-    {
-      "nodeID": "g:grammar:permission",
-      "chapterID": "first-sentences",
-      "name": "Żyrardów",
-      "longitude": 20.44,
-      "latitude": 52.06,
-      "point": {
-        "x": 305.2,
-        "y": 599.8
-      },
-      "milestone": false,
-      "labelX": 1,
-      "labelY": -1
-    },
-    {
-      "nodeID": "g:grammar:prices",
-      "chapterID": "first-sentences",
       "name": "Mszczonów",
       "longitude": 20.52,
       "latitude": 51.97,
@@ -3498,7 +3414,35 @@
       "labelY": -1
     },
     {
-      "nodeID": "g:grammar:yes-no-questions",
+      "nodeID": "l:Conversation_1",
+      "chapterID": "basic-vocabulary",
+      "name": "Żyrardów",
+      "longitude": 20.44,
+      "latitude": 52.06,
+      "point": {
+        "x": 305.2,
+        "y": 599.8
+      },
+      "milestone": false,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "l:numbers_1-20",
+      "chapterID": "basic-vocabulary",
+      "name": "Grodzisk Mazowiecki",
+      "longitude": 20.63,
+      "latitude": 52.1,
+      "point": {
+        "x": 354.3,
+        "y": 582.9
+      },
+      "milestone": false,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "g:grammar:requests",
       "chapterID": "first-sentences",
       "name": "Błonie",
       "longitude": 20.62,
@@ -3512,7 +3456,7 @@
       "labelY": -1
     },
     {
-      "nodeID": "g:grammar:negative",
+      "nodeID": "g:grammar:where",
       "chapterID": "first-sentences",
       "name": "Sochaczew",
       "longitude": 20.24,
@@ -3526,7 +3470,7 @@
       "labelY": -1
     },
     {
-      "nodeID": "g:grammar:one-two",
+      "nodeID": "g:grammar:permission",
       "chapterID": "first-sentences",
       "name": "Płock",
       "longitude": 19.7,
@@ -3540,8 +3484,8 @@
       "labelY": -1
     },
     {
-      "nodeID": "l:Basic_01R",
-      "chapterID": "put-it-together",
+      "nodeID": "g:grammar:prices",
+      "chapterID": "first-sentences",
       "name": "Sierpc",
       "longitude": 19.67,
       "latitude": 52.86,
@@ -3554,8 +3498,8 @@
       "labelY": -1
     },
     {
-      "nodeID": "g:food-requests",
-      "chapterID": "put-it-together",
+      "nodeID": "g:grammar:yes-no-questions",
+      "chapterID": "first-sentences",
       "name": "Raciąż",
       "longitude": 20.12,
       "latitude": 52.78,
@@ -3568,8 +3512,8 @@
       "labelY": -1
     },
     {
-      "nodeID": "g:shopping-questions",
-      "chapterID": "put-it-together",
+      "nodeID": "g:grammar:negative",
+      "chapterID": "first-sentences",
       "name": "Płońsk",
       "longitude": 20.38,
       "latitude": 52.62,
@@ -3582,8 +3526,8 @@
       "labelY": -1
     },
     {
-      "nodeID": "g:location-questions",
-      "chapterID": "put-it-together",
+      "nodeID": "g:grammar:one-two",
+      "chapterID": "first-sentences",
       "name": "Ciechanów",
       "longitude": 20.62,
       "latitude": 52.88,
@@ -3596,8 +3540,8 @@
       "labelY": -1
     },
     {
-      "nodeID": "l:Numbers_20-100",
-      "chapterID": "everyday-one",
+      "nodeID": "l:Basic_01R",
+      "chapterID": "put-it-together",
       "name": "Mława",
       "longitude": 20.38,
       "latitude": 53.11,
@@ -3610,8 +3554,8 @@
       "labelY": -1
     },
     {
-      "nodeID": "l:Road_Terminology",
-      "chapterID": "everyday-one",
+      "nodeID": "g:food-requests",
+      "chapterID": "put-it-together",
       "name": "Przasnysz",
       "longitude": 20.88,
       "latitude": 53.02,
@@ -3624,8 +3568,8 @@
       "labelY": -1
     },
     {
-      "nodeID": "l:Conversation_-_shopping",
-      "chapterID": "everyday-one",
+      "nodeID": "g:shopping-questions",
+      "chapterID": "put-it-together",
       "name": "Maków Mazowiecki",
       "longitude": 21.1,
       "latitude": 52.86,
@@ -3638,8 +3582,8 @@
       "labelY": -1
     },
     {
-      "nodeID": "l:Conversation_-_restaurant",
-      "chapterID": "everyday-one",
+      "nodeID": "g:location-questions",
+      "chapterID": "put-it-together",
       "name": "Ostrołęka",
       "longitude": 21.58,
       "latitude": 53.08,
@@ -3652,8 +3596,8 @@
       "labelY": -1
     },
     {
-      "nodeID": "l:Food_and_Dinning",
-      "chapterID": "everyday-two",
+      "nodeID": "l:Numbers_20-100",
+      "chapterID": "everyday-one",
       "name": "Różan",
       "longitude": 21.4,
       "latitude": 52.89,
@@ -3666,8 +3610,8 @@
       "labelY": -1
     },
     {
-      "nodeID": "l:Getting_Around_1",
-      "chapterID": "everyday-two",
+      "nodeID": "l:Road_Terminology",
+      "chapterID": "everyday-one",
       "name": "Wyszków",
       "longitude": 21.46,
       "latitude": 52.59,
@@ -3680,8 +3624,8 @@
       "labelY": -1
     },
     {
-      "nodeID": "l:Transit_1",
-      "chapterID": "everyday-two",
+      "nodeID": "l:Conversation_-_shopping",
+      "chapterID": "everyday-one",
       "name": "Łochów",
       "longitude": 21.68,
       "latitude": 52.53,
@@ -3694,8 +3638,8 @@
       "labelY": -1
     },
     {
-      "nodeID": "l:Emergencies_and_Health",
-      "chapterID": "everyday-two",
+      "nodeID": "l:Conversation_-_restaurant",
+      "chapterID": "everyday-one",
       "name": "Węgrów",
       "longitude": 22.02,
       "latitude": 52.4,
@@ -3708,8 +3652,8 @@
       "labelY": -1
     },
     {
-      "nodeID": "l:On_the_tram_talking_to_another_passenger",
-      "chapterID": "real-conversations",
+      "nodeID": "l:Food_and_Dinning",
+      "chapterID": "everyday-two",
       "name": "Sokołów Podlaski",
       "longitude": 22.25,
       "latitude": 52.41,
@@ -3722,8 +3666,8 @@
       "labelY": -1
     },
     {
-      "nodeID": "l:Asking_the_tram_driver_for_directions",
-      "chapterID": "real-conversations",
+      "nodeID": "l:Getting_Around_1",
+      "chapterID": "everyday-two",
       "name": "Mordy",
       "longitude": 22.52,
       "latitude": 52.21,
@@ -3736,14 +3680,70 @@
       "labelY": -1
     },
     {
-      "nodeID": "l:Museum_buying_tickets_and_basic_info",
-      "chapterID": "real-conversations",
+      "nodeID": "l:Transit_1",
+      "chapterID": "everyday-two",
       "name": "Siedlce",
       "longitude": 22.29,
       "latitude": 52.17,
       "point": {
         "x": 783.3,
         "y": 553.4
+      },
+      "milestone": true,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "l:Emergencies_and_Health",
+      "chapterID": "everyday-two",
+      "name": "Góra Kalwaria",
+      "longitude": 21.21,
+      "latitude": 51.98,
+      "point": {
+        "x": 504.2,
+        "y": 633.6
+      },
+      "milestone": false,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "l:On_the_tram_talking_to_another_passenger",
+      "chapterID": "real-conversations",
+      "name": "Piaseczno",
+      "longitude": 21.02,
+      "latitude": 52.08,
+      "point": {
+        "x": 455.1,
+        "y": 591.3
+      },
+      "milestone": false,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "l:Asking_the_tram_driver_for_directions",
+      "chapterID": "real-conversations",
+      "name": "Pruszków",
+      "longitude": 20.8,
+      "latitude": 52.17,
+      "point": {
+        "x": 398.2,
+        "y": 553.4
+      },
+      "milestone": false,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "l:Museum_buying_tickets_and_basic_info",
+      "chapterID": "real-conversations",
+      "name": "Warszawa",
+      "longitude": 21.01,
+      "latitude": 52.23,
+      "point": {
+        "x": 452.5,
+        "y": 528
       },
       "milestone": true,
       "labelX": 1,
@@ -3796,7 +3796,7 @@
         "x": 398.2,
         "y": 536.5
       },
-      "anchorNodeID": "g:grammar:requests",
+      "anchorNodeID": "l:Asking_the_tram_driver_for_directions",
       "kind": "reading"
     },
     {
@@ -3808,7 +3808,7 @@
         "x": 349.1,
         "y": 443.6
       },
-      "anchorNodeID": "g:grammar:yes-no-questions",
+      "anchorNodeID": "g:grammar:requests",
       "kind": "writtenRecall"
     },
     {
@@ -3820,7 +3820,7 @@
         "x": 473.2,
         "y": 329.6
       },
-      "anchorNodeID": "l:Conversation_-_shopping",
+      "anchorNodeID": "g:shopping-questions",
       "kind": "listening"
     },
     {
@@ -3832,7 +3832,7 @@
         "x": 669.6,
         "y": 329.6
       },
-      "anchorNodeID": "l:Transit_1",
+      "anchorNodeID": "l:Conversation_-_shopping",
       "kind": "spokenRecall"
     },
     {
@@ -3844,7 +3844,7 @@
         "x": 894.4,
         "y": 536.5
       },
-      "anchorNodeID": "l:Asking_the_tram_driver_for_directions",
+      "anchorNodeID": "l:Getting_Around_1",
       "kind": "reading"
     }
   ]
