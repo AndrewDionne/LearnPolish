@@ -41,6 +41,33 @@ struct NativeExpeditionMap: Decodable {
             kind = skill
         }
     }
+    struct Corridor: Decodable {
+        let from: String
+        let to: String
+        let kind: String
+        let points: [[Double]]
+        func valid(from name:String, start:Point, to endName:String, end:Point,
+                   width:Double, height:Double) -> Bool {
+            from == name && to == endName &&
+            (kind == "road-derived" || kind == "schematic") &&
+            (2...1000).contains(points.count) &&
+            points.first == [start.x,start.y] && points.last == [end.x,end.y] &&
+            points.allSatisfy { p in
+                p.count == 2 && p[0].isFinite && p[1].isFinite &&
+                (0...width).contains(p[0]) && (0...height+0.1).contains(p[1])
+            }
+        }
+        var vertices: [Point] { points.compactMap { p in
+            guard p.count == 2 else { return nil }
+            return Point(x:p[0],y:p[1])
+        } }
+    }
+    struct Corridors: Decodable {
+        let schemaVersion: Int
+        let main: [Corridor]
+        let branches: [Corridor]
+    }
+    let corridors: Corridors
     let branches: [Branch]
     let schemaVersion: Int
     let regionID: String
@@ -70,12 +97,31 @@ struct NativeExpeditionMap: Decodable {
               map.branches.allSatisfy({ branch in
                   !branch.name.isEmpty && map.destinations.contains { $0.nodeID == branch.anchorNodeID }
               }),
+              map.validCorridors(),
               !map.rings.isEmpty, map.rings.allSatisfy({ $0.count >= 4 && $0.count <= 10_000 }),
               (map.rings.flatMap { $0 } + map.destinations.map(\.point) + map.branches.map(\.point)).allSatisfy({
                   $0.x.isFinite && $0.y.isFinite &&
                   (0...map.width).contains($0.x) && (0...map.height+0.1).contains($0.y)
               }) else { return nil }
         return map
+    }
+
+    func validCorridors() -> Bool {
+        guard corridors.schemaVersion == 1, destinations.count >= 2,
+              corridors.main.count == destinations.count-1,
+              corridors.branches.count == branches.count else { return false }
+        for i in corridors.main.indices {
+            let a = destinations[i], b = destinations[i+1]
+            guard corridors.main[i].valid(from:a.name,start:a.point,to:b.name,end:b.point,
+                width:width,height:height) else { return false }
+        }
+        for i in branches.indices {
+            let b = branches[i]
+            guard let a = destinations.first(where:{ $0.id == b.anchorNodeID }),
+                  corridors.branches[i].valid(from:a.name,start:a.point,to:b.name,end:b.point,
+                    width:width,height:height) else { return false }
+        }
+        return true
     }
 
     struct Stop: Identifiable {
@@ -527,7 +573,7 @@ struct NativeMazowieckieExpeditionView: View {
                     }
                 }
                 VStack(alignment:.leading,spacing:2) {
-                    Text("Learning route · boundary: Polska GeoJSON (MIT)")
+                    Text("Schematic road-derived learning route · not directions · boundary: Polska GeoJSON (MIT)")
                     if atlas != nil {
                         Link("© OpenStreetMap contributors · Geofabrik · ODbL",
                              destination:URL(string:"https://www.openstreetmap.org/copyright")!)
@@ -578,6 +624,17 @@ struct NativeMazowieckieExpeditionView: View {
             next?.id == stop.id ? NativeExpeditionInk.next : NativeExpeditionInk.ahead
     }
 
+    private func corridorPath(_ corridor:NativeExpeditionMap.Corridor,
+                              viewport:NativeExpeditionViewport) -> Path {
+        var path = Path()
+        let vertices = corridor.vertices
+        if let first = vertices.first {
+            path.move(to:viewport.point(first))
+            for point in vertices.dropFirst() { path.addLine(to:viewport.point(point)) }
+        }
+        return path
+    }
+
     private func mapWindow(_ map:NativeExpeditionMap) -> some View {
         let stops = self.stops
         let next = stops.first { !$0.complete }
@@ -619,19 +676,16 @@ struct NativeMazowieckieExpeditionView: View {
                     context.stroke(outline,with:.color(Color(white:0.21)),lineWidth:1.6)
                     for index in stops.indices.dropFirst() {
                         let stop = stops[index]
-                        var leg = Path()
-                        leg.move(to:viewport.point(stops[index-1].destination.point))
-                        leg.addLine(to:viewport.point(stop.destination.point))
+                        let corridor = map.corridors.main[index-1]
+                        let leg = corridorPath(corridor,viewport:viewport)
                         context.stroke(leg,with:.color(ink(stop)),style:StrokeStyle(
                             lineWidth:stop.complete || stop.id == next?.id ? 1.75 : 0.65,
                             lineCap:.round,lineJoin:.round,
-                            dash:stop.complete || stop.id == next?.id ? [] : [3,4]))
+                            dash:corridor.kind == "schematic" || (!stop.complete && stop.id != next?.id) ? [3,4] : []))
                     }
-                    for branch in map.branches {
-                        guard let anchor = stops.first(where:{ $0.id == branch.anchorNodeID && $0.complete }) else { continue }
-                        var side = Path()
-                        side.move(to:viewport.point(anchor.destination.point))
-                        side.addLine(to:viewport.point(branch.point))
+                    for (index,branch) in map.branches.enumerated() {
+                        guard stops.contains(where:{ $0.id == branch.anchorNodeID && $0.complete }) else { continue }
+                        let side = corridorPath(map.corridors.branches[index],viewport:viewport)
                         context.stroke(side,with:.color(NativeExpeditionInk.ahead),
                             style:StrokeStyle(lineWidth:1,lineCap:.round,dash:[2,4]))
                         let p = viewport.point(branch.point)
