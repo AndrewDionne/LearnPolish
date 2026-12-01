@@ -100,4 +100,32 @@ import XCTest
         XCTAssertNoThrow(try reopened.makeLocalExport())
     }
 
+    func testProgressReflectsIntroductionsWithoutInventingAssessment() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:folder) }
+        let learner = LocalLearningStore(storageURL:folder.appendingPathComponent("learner.json"))
+        let journey = try XCTUnwrap(learner.unifiedJourney)
+        let core = try XCTUnwrap(learner.coreJourney)
+        let chapter = try XCTUnwrap(journey.chapters.first)
+        let node = try XCTUnwrap(chapter.nodes.first)
+        let items = try Set(node.sourceIDs).map { id in
+            try XCTUnwrap(learner.lessons.flatMap(\.items).first { $0.id == id })
+        }
+        for item in items { XCTAssertTrue(learner.confirmOpenBookIntroduction(item)) }
+        let covered = NativeAdaptiveJourneyPlan.coverage(node,journey:journey,
+            guided:learner.guidedFoundations,core:core,records:learner.profile.records,
+            explicitIntroductions:learner.openBookIntroducedIDs)
+        XCTAssertTrue(covered.complete)
+        XCTAssertEqual(NativeLearningProgressSnapshot.introducedVocabulary(lessons:learner.lessons,
+            records:learner.profile.records,explicitIntroductions:learner.openBookIntroducedIDs),items.count)
+        XCTAssertNil(NativeFocusedAssessmentSummary.results(kind:.reading,
+            events:learner.profile.practiceJournal?.events ?? []))
+        XCTAssertEqual(learner.attempts,0)
+        XCTAssertEqual(learner.expedition.totalXP,0)
+        let item = try XCTUnwrap(items.first)
+        XCTAssertTrue(learner.recordAttempt(item:item,mode:.learn,understood:false,evidence:.readingRecall))
+        XCTAssertEqual(NativeAdaptiveRemediation.latestMisses(events:learner.profile.practiceJournal?.events ?? []).count,1)
+        XCTAssertEqual(learner.adaptiveJourneyCoveredCount,1)
+    }
+
 }

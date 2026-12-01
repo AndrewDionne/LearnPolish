@@ -19,7 +19,7 @@ struct NativeUnifiedJourneyOverviewScreen: View {
                         let count = learner.unifiedJourneyStepsTotal
                         ProgressView(value: Double(complete),
                                      total: Double(max(count, 1)))
-                        Text("\(complete) of \(count) activities covered")
+                        Text("\(complete) of \(count) activities covered in order")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                         if let next = learner.adaptiveJourneyNextNode {
@@ -47,21 +47,21 @@ struct NativeUnifiedJourneyOverviewScreen: View {
                         NavigationLink {
                             NativeUnifiedJourneyChapterScreen(chapter: chapter)
                         } label: {
-                            let progress = journey.progress(
-                                chapter, guided: learner.guidedFoundations,
-                                core: core, records: learner.profile.records)
+                            let progress = NativeAdaptiveJourneyPlan.coverage(chapter,journey:journey,
+                                guided:learner.guidedFoundations,core:core,records:learner.profile.records,
+                                explicitIntroductions:learner.openBookIntroducedIDs)
                             VStack(alignment: .leading, spacing: 7) {
                                 Text(chapter.title).font(.headline)
                                 Text(chapter.description)
                                     .font(.subheadline).foregroundStyle(.secondary)
-                                ProgressView(value: Double(progress.practised),
+                                ProgressView(value: Double(progress.covered),
                                              total: Double(max(chapter.nodes.count, 1)))
                                 HStack {
-                                    Text("\(progress.practised) / \(chapter.nodes.count) practised")
+                                    Text("\(progress.covered) / \(chapter.nodes.count) covered")
                                     Spacer()
                                     if let accuracy = journey.matchingAccuracy(
                                         for: chapter, records: learner.profile.records) {
-                                        Text("Matching \(accuracy)%")
+                                        Text("Learn answers \(accuracy)%")
                                     } else {
                                         Text("\(progress.started) started")
                                     }
@@ -95,16 +95,16 @@ struct NativeUnifiedJourneyChapterScreen: View {
                 Text(chapter.description).foregroundStyle(.secondary)
                 if let journey = learner.unifiedJourney,
                    let core = learner.coreJourney {
-                    let progress = journey.progress(
-                        chapter, guided: learner.guidedFoundations,
-                        core: core, records: learner.profile.records)
-                    LabeledContent("Activities practised",
-                                   value: "\(progress.practised) / \(chapter.nodes.count)")
+                    let progress = NativeAdaptiveJourneyPlan.coverage(chapter,journey:journey,
+                        guided:learner.guidedFoundations,core:core,records:learner.profile.records,
+                        explicitIntroductions:learner.openBookIntroducedIDs)
+                    LabeledContent("Activities covered",
+                                   value: "\(progress.covered) / \(chapter.nodes.count)")
                     if let matching = journey.matchingAccuracy(
                         for: chapter, records: learner.profile.records) {
-                        LabeledContent("Matching accuracy", value: "\(matching)%")
+                        LabeledContent("Learn answer accuracy", value: "\(matching)%")
                     } else {
-                        Text("Matching accuracy is not assessed yet")
+                        Text("No measured Learn answers yet")
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -126,11 +126,11 @@ struct NativeUnifiedJourneyChapterScreen: View {
                                     .font(.caption).foregroundStyle(.secondary)
                                 if let journey = learner.unifiedJourney,
                                    let core = learner.coreJourney {
-                                    let progress = journey.progress(
-                                        node, guided: learner.guidedFoundations,
-                                        core: core, records: learner.profile.records)
-                                    Text(progress.complete ? "Practised" :
-                                         progress.started ? "In progress" : "Not yet practised")
+                                    let progress = NativeAdaptiveJourneyPlan.coverage(node,journey:journey,
+                                        guided:learner.guidedFoundations,core:core,records:learner.profile.records,
+                                        explicitIntroductions:learner.openBookIntroducedIDs)
+                                    Text(progress.complete ? "Covered" :
+                                         progress.started ? "In progress" : "Not yet studied")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }

@@ -29,25 +29,45 @@ enum NativeAdaptiveJourneyPlan {
                          records: [String: PracticeRecord],
                          explicitIntroductions: Set<String>) -> NativeUnifiedJourneyNode? {
         journey.nodes.first { node in
-            switch node.route {
-            case .guided:
-                return node.sourceIDs.contains {
-                    !NativeOpenBookIntroductions.contains($0, records: records,
-                                                         explicitIDs: explicitIntroductions)
-                }
-            case .lesson(let id):
-                if let lesson = core.ordered.first(where: { $0.id == id }),
-                   lesson.kind == "vocabulary", lesson.microDialogues?.isEmpty != false {
-                    return node.sourceIDs.contains {
-                        !NativeOpenBookIntroductions.contains($0, records: records,
-                                                             explicitIDs: explicitIntroductions)
-                    }
-                }
-                return !journey.progress(node, guided: guided, core: core, records: records).complete
-            default:
-                return false
-            }
+            !coverage(node, journey:journey, guided:guided, core:core,
+                records:records, explicitIntroductions:explicitIntroductions).complete
         }
+    }
+
+    /// The same definition drives the forward cursor, Library and Progress.
+    /// Coverage is study, not assessed skill or XP.
+    static func coverage(_ node: NativeUnifiedJourneyNode, journey: NativeUnifiedJourney,
+                         guided: [GuidedFoundationStep], core: CoreJourney,
+                         records: [String: PracticeRecord],
+                         explicitIntroductions: Set<String>) -> NativeUnifiedJourneyProgress {
+        let introductionBased: Bool
+        switch node.route {
+        case .guided:
+            introductionBased = true
+        case .lesson(let id):
+            let lesson = core.ordered.first { $0.id == id }
+            introductionBased = lesson?.kind == "vocabulary" && lesson?.microDialogues?.isEmpty != false
+        default:
+            return .init(practised:0,required:0)
+        }
+        if introductionBased {
+            let ids = Set(node.sourceIDs)
+            return .init(practised:ids.filter {
+                NativeOpenBookIntroductions.contains($0,records:records,explicitIDs:explicitIntroductions)
+            }.count,required:ids.count)
+        }
+        return journey.progress(node,guided:guided,core:core,records:records)
+    }
+
+    static func coverage(_ chapter: NativeUnifiedJourneyChapter, journey: NativeUnifiedJourney,
+                         guided: [GuidedFoundationStep], core: CoreJourney,
+                         records: [String: PracticeRecord],
+                         explicitIntroductions: Set<String>) -> (covered: Int, started: Int) {
+        let states = chapter.nodes.map {
+            coverage($0,journey:journey,guided:guided,core:core,
+                records:records,explicitIntroductions:explicitIntroductions)
+        }
+        return (states.filter(\.complete).count,states.filter(\.started).count)
     }
 
     /// Keep the fixed curriculum order and omit voluntarily visited future

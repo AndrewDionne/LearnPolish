@@ -652,37 +652,60 @@ struct ProgressScreen: View {
     var body: some View {
         List {
             Section("Learning") {
-                LabeledContent("Journey 1 activities practised",
-                               value: "\(learner.unifiedJourneyStepsCompleted) / \(learner.unifiedJourneyStepsTotal)")
-                ProgressView(value: Double(learner.unifiedJourneyStepsCompleted),
+                LabeledContent("Forward journey",
+                               value: "\(learner.adaptiveJourneyCoveredCount) / \(learner.unifiedJourneyStepsTotal)")
+                ProgressView(value: Double(learner.adaptiveJourneyCoveredCount),
                              total: Double(max(learner.unifiedJourneyStepsTotal, 1)))
-                LabeledContent("Unique original items studied",
-                               value: String(learner.completedItems))
+                let events = learner.profile.practiceJournal?.events ?? []
+                let introduced = NativeLearningProgressSnapshot.introducedVocabulary(
+                    lessons:learner.lessons,records:learner.profile.records,
+                    explicitIntroductions:learner.openBookIntroducedIDs)
+                LabeledContent("Vocabulary introduced",value:String(introduced))
                 LabeledContent("Practice attempts", value: String(learner.attempts))
-                LabeledContent("Scheduled reviews", value: String(learner.dueReviews.count))
+                LabeledContent("Skills to revisit",value:String(NativeAdaptiveRemediation.latestMisses(events:events).count))
+                Text("Study advances the journey. Retrieval results guide what returns for practice.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            Section("Measured skills") {
+                let events = learner.profile.practiceJournal?.events ?? []
+                ForEach(NativeFocusedAssessmentKind.allCases) { kind in
+                    HStack {
+                        Label(kind.title,systemImage:kind.symbol)
+                        Spacer()
+                        if let results = NativeFocusedAssessmentSummary.results(kind:kind,events:events) {
+                            Text(kind.isRecordedSpeech ? "\(results.answered) recorded" :
+                                "\(results.correct)/\(results.answered) correct")
+                                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        } else {
+                            Text("Not assessed").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                Text("Speaking counts are practice records, not acoustic accuracy. Answer counts include genuine submitted retrieval checks only.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
             if let journey = learner.unifiedJourney, let core = learner.coreJourney {
                 Section("Journey 1 chapters") {
                     ForEach(journey.chapters) { chapter in
-                        let state = journey.progress(
-                            chapter, guided: learner.guidedFoundations,
-                            core: core, records: learner.profile.records)
+                        let state = NativeAdaptiveJourneyPlan.coverage(chapter,journey:journey,
+                            guided:learner.guidedFoundations,core:core,records:learner.profile.records,
+                            explicitIntroductions:learner.openBookIntroducedIDs)
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
                                 Text(chapter.title).font(.subheadline.weight(.semibold))
                                 Spacer()
-                                Text("\(state.practised) / \(chapter.nodes.count)")
+                                Text("\(state.covered) / \(chapter.nodes.count)")
                                     .font(.caption.monospacedDigit())
                                     .foregroundStyle(.secondary)
                             }
-                            ProgressView(value: Double(state.practised),
+                            ProgressView(value: Double(state.covered),
                                          total: Double(max(chapter.nodes.count, 1)))
                             if let score = journey.matchingAccuracy(
                                 for: chapter, records: learner.profile.records) {
-                                Text("Matching accuracy \(score)%")
+                                Text("Learn answer accuracy \(score)%")
                                     .font(.caption).foregroundStyle(.secondary)
                             } else {
-                                Text("No graded matching answers yet")
+                                Text("No measured Learn answers yet")
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                         }
