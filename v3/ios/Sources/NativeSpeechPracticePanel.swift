@@ -117,6 +117,13 @@ struct NativeSpeechPracticePanel: View {
                 busy = false
                 request = nil
                 onReviewPhase?(generation, true)
+                #if DEBUG
+                // Run the explicit development comparison only AFTER normal
+                // feedback has been published, never on a manual retry.
+                if firstAttempt, !Task.isCancelled {
+                    reviewer.w23Shadow.submit(take: take)
+                }
+                #endif
             }
         }
     }

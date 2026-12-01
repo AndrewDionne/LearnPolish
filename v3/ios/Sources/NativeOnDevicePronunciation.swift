@@ -13,6 +13,7 @@ import OSLog
     @Published private(set) var preparationPhase: PreparationPhase = .idle
     #if DEBUG
     @Published private(set) var timing = NativePronunciationTimingWindow()
+    let w23Shadow = NativeW23ShadowController()
     func recordTiming(warmAtStop: Bool, elapsed: TimeInterval,
                       outcome: NativePronunciationTimingWindow.Outcome) {
         timing.record(warmAtStop: warmAtStop, elapsed: elapsed, outcome: outcome)

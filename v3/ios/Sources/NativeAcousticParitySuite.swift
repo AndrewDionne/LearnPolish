@@ -68,7 +68,7 @@ actor NativeAcousticParitySuite {
         let input = try Self.validatedInput(bytes)
         // Reject unrelated, oversized or linked package contents before Core ML
         // compilation. This validates bounds, not a cryptographic signature.
-        try checkPackage(package)
+        try Self.checkPackage(package)
         let initialThermalState = Self.thermalState()
         try Task.checkCancellation()
         let began = ProcessInfo.processInfo.systemUptime
@@ -175,7 +175,7 @@ actor NativeAcousticParitySuite {
         }
     }
 
-    private func checkPackage(_ package: URL) throws {
+    nonisolated static func checkPackage(_ package: URL) throws {
         let keys: Set<URLResourceKey> = [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey]
         let root = try package.resourceValues(forKeys: keys)
         guard root.isDirectory == true, root.isSymbolicLink != true,

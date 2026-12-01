@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 /// An explicit, local, public-reference-only device benchmark. Never opens
 /// the microphone, invokes the learner scorer, or installs model weights.
 struct NativeAcousticDeviceBenchmarkScreen: View {
+    @EnvironmentObject private var reviewer: NativeOnDevicePronunciation
     @State private var compute: NativeAcousticParitySuite.Compute = .cpu
     @State private var choosing = false
     @State private var task: Task<Void,Never>?
@@ -15,6 +16,13 @@ struct NativeAcousticDeviceBenchmarkScreen: View {
 
     var body: some View {
         List {
+            Section("Current product comparison") {
+                NavigationLink {
+                    NativeW23ShadowScreen(controller: reviewer.w23Shadow)
+                } label: {
+                    Label("Compare real practice takes", systemImage: "waveform.path")
+                }
+            }
             Section("Public reference test") {
                 Text("Optional developer experiment. Choose the locally prepared research folder. All 13 original public recordings are tested against their PyTorch outputs. No speech is recorded or uploaded.")
                     .font(.footnote).foregroundStyle(.secondary)
