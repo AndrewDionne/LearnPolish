@@ -275,9 +275,8 @@ struct GuidedPracticeScreen: View {
                     .buttonStyle(.borderedProminent).tint(.red)
                 } else {
                     Button {
-                        if let source, source.referenceReview != "practice_only" { reviewer.prewarmForPractice() }
-                        audio.modelReadyForTiming = { [weak reviewer] in reviewer?.preparationPhase == .ready }
-                        audio.requestRecord()
+                        audio.requestPronunciationRecord(reviewer: reviewer,
+                            eligible: source.map { $0.referenceReview != "practice_only" } ?? false)
                     } label: {
                         Label(audio.hasRecording ? "Record again" : "Record", systemImage: "mic")
                     }
