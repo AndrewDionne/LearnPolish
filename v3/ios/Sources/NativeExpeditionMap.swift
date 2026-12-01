@@ -197,6 +197,28 @@ enum NativeExpeditionReviewPlan {
 
     /// Chapter-specific emphasis, not new assessment content. The queue
     /// still refuses unknown, ambiguous or unavailable source material.
+    static func availableBranches(_ branches:[NativeExpeditionMap.Branch],
+                                  stops:[NativeExpeditionMap.Stop]) -> [NativeExpeditionMap.Branch] {
+        let reached = Set(stops.filter(\.complete).map(\.id))
+        return branches.filter { reached.contains($0.anchorNodeID) }
+    }
+
+    /// Prefer the most recently reached anchor, rather than the earliest
+    /// branch in the source list. This does not mark a branch as visited.
+    static func nearbyBranches(_ branches:[NativeExpeditionMap.Branch],
+                               stops:[NativeExpeditionMap.Stop]) -> [NativeExpeditionMap.Branch] {
+        let position = stops.firstIndex { !$0.complete } ?? stops.count
+        let indices = Dictionary(uniqueKeysWithValues:stops.enumerated().map { ($0.element.id,$0.offset) })
+        return availableBranches(branches,stops:stops).filter {
+            guard let anchor = indices[$0.anchorNodeID] else { return false }
+            return position-anchor <= 4
+        }.sorted {
+            let a = indices[$0.anchorNodeID] ?? -1
+            let b = indices[$1.anchorNodeID] ?? -1
+            return a == b ? $0.id < $1.id : a > b
+        }
+    }
+
     static func milestoneKinds(chapterID:String) -> [NativeFocusedAssessmentKind] {
         switch chapterID {
         case "polish-sounds":
@@ -282,17 +304,25 @@ struct NativeMazowieckieExpeditionView: View {
     }
 
     private func availableBranches(_ map:NativeExpeditionMap) -> [NativeExpeditionMap.Branch] {
-        map.branches.filter { branch in
-            stops.contains { $0.id == branch.anchorNodeID && $0.complete }
-        }
+        NativeExpeditionReviewPlan.availableBranches(map.branches,stops:stops)
     }
 
     private func nearbyBranches(_ map:NativeExpeditionMap) -> [NativeExpeditionMap.Branch] {
-        let position = next.flatMap { n in stops.firstIndex { $0.id == n.id } } ?? stops.count
-        return availableBranches(map).filter { branch in
-            guard let anchor = stops.firstIndex(where:{ $0.id == branch.anchorNodeID }) else { return false }
-            return position-anchor <= 4
-        }
+        NativeExpeditionReviewPlan.nearbyBranches(map.branches,stops:stops)
+    }
+
+    private func selectBranch(_ branch:NativeExpeditionMap.Branch) {
+        branchID = branch.id
+        selectedID = nil
+        overview = false
+        pan = .zero
+    }
+
+    private func returnToRoute() {
+        branchID = nil
+        selectedID = nil
+        overview = false
+        pan = .zero
     }
 
     var body: some View {
@@ -401,24 +431,31 @@ struct NativeMazowieckieExpeditionView: View {
                 }
                 let nearby = nearbyBranches(map)
                 let chosenBranch = availableBranches(map).first { $0.id == branchID }
-                if let branch = chosenBranch ?? nearby.first {
+                if let branch = chosenBranch ?? nearby.first(where: {
+                    !cards(anchor:$0.anchorNodeID,kinds:[$0.kind]).isEmpty
+                }) ?? nearby.first {
                     let review = cards(anchor:branch.anchorNodeID,kinds:[branch.kind])
-                    HStack {
-                        VStack(alignment:.leading,spacing:4) {
-                            Label(branch.name,systemImage:"arrow.triangle.branch")
-                                .font(.subheadline.weight(.semibold))
-                            Text("Optional · " + branch.kind.title)
+                    VStack(alignment:.leading,spacing:5) {
+                        Label(branch.name,systemImage:"arrow.triangle.branch")
+                            .font(.subheadline.weight(.semibold))
+                        if let anchor = stops.first(where:{ $0.id == branch.anchorNodeID }) {
+                            Text("Side trip from " + anchor.destination.name + " · " + branch.kind.title)
                                 .font(.caption).foregroundStyle(.secondary)
                         }
-                        Spacer()
                         if review.isEmpty {
-                            Text("More practice needed").font(.caption).foregroundStyle(.secondary)
+                            Text("No eligible exercises for this side trip yet.")
+                                .font(.caption).foregroundStyle(.secondary)
                         } else {
-                            Button("Explore") {
+                            Button("Explore · \(review.count) exercises") {
+                                selectBranch(branch)
                                 extraReview = .init(title:branch.name + " · " + branch.kind.title,cards:review)
                             }.buttonStyle(.bordered)
                         }
-                    }
+                        if chosenBranch != nil {
+                            Button("Back to main route") { returnToRoute() }
+                                .font(.caption)
+                        }
+                    }.frame(maxWidth:.infinity,alignment:.leading)
                 }
                 if !compact {
                     DisclosureGroup("Itinerary") {
@@ -462,16 +499,21 @@ struct NativeMazowieckieExpeditionView: View {
                             }
                         }
                     }
-                    if !availableBranches(map).isEmpty {
-                        DisclosureGroup("Optional side trips") {
-                            ForEach(availableBranches(map)) { branch in
-                                Button {
-                                    branchID = branch.id
-                                } label: {
-                                    Label(branch.name + " · " + branch.kind.title,systemImage:"arrow.triangle.branch")
-                                        .font(.subheadline)
-                                        .frame(minHeight:40)
-                                }.buttonStyle(.plain)
+                    if !map.branches.isEmpty {
+                        DisclosureGroup("Optional side trips · \(availableBranches(map).count)/\(map.branches.count) reached") {
+                            ForEach(map.branches) { branch in
+                                let reached = availableBranches(map).contains { $0.id == branch.id }
+                                Button { selectBranch(branch) } label: {
+                                    VStack(alignment:.leading,spacing:3) {
+                                        Label(branch.name + " · " + branch.kind.title,
+                                            systemImage:reached ? "arrow.triangle.branch" : "lock")
+                                            .font(.subheadline)
+                                        if let anchor = stops.first(where: { $0.id == branch.anchorNodeID }) {
+                                            Text((reached ? "From " : "After ") + anchor.destination.name)
+                                                .font(.caption).foregroundStyle(.secondary)
+                                        }
+                                    }.frame(minHeight:44)
+                                }.buttonStyle(.plain).disabled(!reached)
                             }
                         }
                     }
@@ -508,11 +550,14 @@ struct NativeMazowieckieExpeditionView: View {
             }
             .sheet(item:$extraReview) { review in
                 NavigationStack {
-                    NativeAdaptiveJourneyScreen(afterNodeID:nil,onCompletion:{ extraReview = nil },
+                    NativeAdaptiveJourneyScreen(afterNodeID:nil,onCompletion:{
+                        extraReview = nil
+                        returnToRoute()
+                    },
                         preparedCards:review.cards,countsAsAdaptiveInsertion:false,title:review.title)
                         .toolbar {
                             ToolbarItem(placement:.cancellationAction) {
-                                Button("Close") { extraReview = nil }
+                                Button("Close") { extraReview = nil; returnToRoute() }
                             }
                         }
                 }
@@ -535,8 +580,11 @@ struct NativeMazowieckieExpeditionView: View {
             let size = proxy.size
             let fit = NativeExpeditionViewport(size:size,mapWidth:CGFloat(map.width),
                 mapHeight:CGFloat(map.height),zoom:1,pan:.zero)
-            let localPoints = focusStops.map(\.destination.point) +
-                nearbyBranches(map).map(\.point)
+            let chosen = available.first { $0.id == branchID }
+            let anchor = chosen.flatMap { branch in stops.first { $0.id == branch.anchorNodeID } }
+            let localPoints = chosen.map { branch in
+                [anchor?.destination.point,branch.point].compactMap { $0 }
+            } ?? (focusStops.map(\.destination.point) + nearbyBranches(map).map(\.point))
             let local = NativeExpeditionViewport.local(size:size,mapWidth:CGFloat(map.width),
                 mapHeight:CGFloat(map.height),points:localPoints)
             let base = overview ? fit : local
@@ -644,7 +692,7 @@ struct NativeMazowieckieExpeditionView: View {
                     return !overview && p.x >= 14 && p.y >= 14 && p.x <= size.width-14 && p.y <= size.height-14
                 }) { branch in
                     let p = viewport.point(branch.point)
-                    Button { branchID = branch.id } label: {
+                    Button { selectBranch(branch) } label: {
                         Circle().strokeBorder(NativeExpeditionInk.completed,lineWidth:2)
                             .background(Color.white,in:Circle())
                             .frame(width:12,height:12)
