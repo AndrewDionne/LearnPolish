@@ -81,11 +81,15 @@ fs.writeFileSync(path.join(dst, 'unified-journey.json'),
 
 // One destination per original source activity, in authored order.
 const map = JSON.parse(fs.readFileSync(path.join(repo,'v3/content/expedition/mazowieckie-map.json'),'utf8'));
-const expectedStops = unifiedSource.chapters.flatMap(c=>c.activities.map((id,i)=>({
-  nodeID:id, chapterID:c.id, milestone:i===c.activities.length-1
+const expectedStops = unifiedSource.chapters.flatMap(c=>c.activities.map(id=>({
+  nodeID:id, chapterID:c.id
 })));
-if (map.schemaVersion !== 2 || map.regionID !== 'mazowieckie' ||
-    JSON.stringify(map.destinations.map(d=>({nodeID:d.nodeID,chapterID:d.chapterID,milestone:d.milestone}))) !== JSON.stringify(expectedStops) ||
+const routeMilestones = ['Radom','Kozienice','Płock','Ciechanów','Ostrołęka','Węgrów','Siedlce','Warszawa'];
+if (map.schemaVersion !== 3 || map.regionID !== 'mazowieckie' ||
+    JSON.stringify(map.destinations.map(d=>({nodeID:d.nodeID,chapterID:d.chapterID}))) !== JSON.stringify(expectedStops) ||
+    JSON.stringify(map.destinations.filter(d=>d.milestone).map(d=>d.name)) !== JSON.stringify(routeMilestones) ||
+    JSON.stringify(map.destinations.flatMap((d,i)=>d.milestone?[i+1]:[])) !== JSON.stringify([3,8,16,20,24,28,31,35]) ||
+    map.destinations.at(-1)?.name !== 'Warszawa' ||
     new Set(map.destinations.map(d=>d.name)).size !== expectedStops.length ||
     !Array.isArray(map.branches) || map.branches.length > 16 ||
     new Set(map.branches.map(b=>b.id)).size !== map.branches.length ||
