@@ -12,7 +12,8 @@
 - [ ] After first model install, switch to Airplane Mode and complete another scored take. There should be no speech network request or sign-in.
 - [ ] Repeat across guided, original core, tourist and focused-test Speak; new takes and navigation must clear stale feedback. Try a manual stop close to the ten-second automatic stop; exactly one take should be accepted.
 - [ ] In Practice → Focused tests, complete vocabulary, reading and listening questions using previously introduced words. The result history is separate by skill. Confirm that a correct retest clears mistake priority, and pronunciation can save an ungraded attempt without retaining the audio.
-- [ ] In a DEBUG build, open Home → Pronunciation timing after normal Speak exercises. Reset before a deliberate test series; capture the completed cold and warm counts, scored counts, inconclusive/failed counts and scored p50/p95. Aim for at least 20 warm scored takes, and report cold results separately. The timing is Stop to first feedback publication, not rendered frame or calibrated sound accuracy.
+- [ ] In Sound Lab, open a contrast lesson, compare original word recordings and use the mic icon for whole-word speaking practice. Check English meaning and guide, automatic colour review and return to the same sound group. Test my ear must wait for successful playback, reveal the original answer after selection, then offer review/retest of only missed items. No Sound Lab XP or course completion is awarded.
+- [ ] In a DEBUG build, open Home → Pronunciation timing after normal Speak exercises. Reset before a deliberate test series; capture the completed cold and warm counts, scored counts, inconclusive/failed counts, capture and quality rejection reasons, and scored p50/p95. Aim for at least 20 warm scored takes, and report cold results separately. The timing is Stop to first feedback publication, not rendered frame or calibrated sound accuracy.
 - [ ] Verify number recognition (e.g. pięć) still displays the original word, even if the recognizer writes a standalone digit. Ambiguous source alignment may be neutral rather than assigning a false sound correction.
 - [ ] Test speaker/headphones, two lesson resumes, Home activity and Progress totals, as well as playback latency. Record any existing right-channel issue separately.
 
@@ -24,7 +25,7 @@
 
 **Owner priority (2026-11-11):** Validate all five navigation-tab responsibilities and the source-matched coloured-word + single overall-score experience **before** another curriculum tranche. This is an owner/device acceptance guide, not proof that a physical test has happened.
 
-**Source state:** UX-04A implementation commit `b3cb989dfd105db3b58e2cb7e694fd629e6f05b1` passed native Simulator compilation, curriculum/media checks and XCTest in [Actions #43044266104](https://github.com/AndrewDionne/LearnPolish/actions/runs/43044266104). Draft [PR #169](https://github.com/AndrewDionne/LearnPolish/pull/169) stays open; physical test is unverified. Use the current branch head for the device build, not this historical SHA.
+**Source state:** UX-04A implementation commit `b3cb989dfd105db3b58e2cb7e694fd629e6f05b1` passed native Simulator compilation, curriculum/media checks and XCTest in [Actions #43044266104](https://github.com/AndrewDionne/LearnPolish/actions/runs/43044266104). Draft [PR #169](https://github.com/AndrewDionne/LearnPolish/pull/169) stays open; physical test is unverified. Use the latest exactly certified native revision for the device build, not this historical SHA or an unverified development head.
 
 ## Run the actual SwiftUI app
 
