@@ -13,6 +13,7 @@ enum PracticeRoute: Hashable {
     case soundLab
     case scenarios
     case adaptiveJourney(afterNodeID: String?)
+    case adaptiveActivity(nodeID: String)
 }
 
 @MainActor final class LearningNavigation: ObservableObject {

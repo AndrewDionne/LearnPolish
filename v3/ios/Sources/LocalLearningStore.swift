@@ -291,11 +291,20 @@ struct LocalProgressBackup: Identifiable {
     /// A single source-validated Journey 1 recommendation, not two competing
     /// "Continue" pathways. Browsing a later step never bypasses unfinished
     /// source items or fabricates mastery. Open steps are not hard-locked.
+    var adaptiveJourneyNextNode: NativeUnifiedJourneyNode? {
+        guard let journey = unifiedJourney, let core = coreJourney else { return nil }
+        return NativeAdaptiveJourneyPlan.nextNode(journey: journey, guided: guidedFoundations,
+            core: core, records: profile.records, explicitIntroductions: openBookIntroducedIDs)
+    }
+
+    var adaptiveJourneyCoveredCount: Int {
+        guard let journey = unifiedJourney else { return 0 }
+        return adaptiveJourneyNextNode.flatMap { next in journey.nodes.firstIndex { $0.id == next.id } }
+            ?? journey.nodes.count
+    }
+
     var homeLearningRoute: NativeHomeLearningRoute? {
-        guard let journey = unifiedJourney, let core = coreJourney,
-              let next = journey.nextUnpractised(
-                guided: guidedFoundations, core: core,
-                records: profile.records) else { return nil }
+        guard let next = adaptiveJourneyNextNode else { return nil }
         switch next.route {
         case .guided(let id):
             return guidedFoundations.first(where: { $0.id == id }).map {
@@ -303,7 +312,7 @@ struct LocalProgressBackup: Identifiable {
             }
         case .lesson(let id):
             return course.first(where: { $0.id == id }).map { .core($0) }
-        case .soundLab, .scenarios, .adaptiveJourney:
+        case .soundLab, .scenarios, .adaptiveJourney, .adaptiveActivity:
             return nil
         }
     }

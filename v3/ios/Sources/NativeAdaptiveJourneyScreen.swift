@@ -24,8 +24,7 @@ struct NativeAdaptiveJourneyScreen: View {
         if let afterNodeID, let prior = journey.nodes.first(where: { $0.id == afterNodeID }) {
             return journey.next(after: prior.route)
         }
-        return journey.nextUnpractised(guided: learner.guidedFoundations,
-                                       core: core, records: learner.profile.records)
+        return learner.adaptiveJourneyNextNode
     }
 
     var body: some View {
@@ -121,10 +120,11 @@ struct NativeAdaptiveJourneyScreen: View {
             guard cards == nil else { return }
             if let journey = learner.unifiedJourney, let core = learner.coreJourney {
                 let ids = NativeAdaptiveJourneyPlan.allowedIDs(journey: journey,
-                    guided: learner.guidedFoundations, core: core, records: learner.profile.records)
+                    guided: learner.guidedFoundations, core: core, records: learner.profile.records,
+                    explicitIntroductions: learner.openBookIntroducedIDs)
                 cards = NativeAdaptiveJourneyPlan.snapshot(lessons: learner.lessons,
                     records: learner.profile.records, events: learner.profile.practiceJournal?.events ?? [],
-                    allowedIDs: ids, now: Date()).map {
+                    allowedIDs: ids, now: Date(), explicitIntroductions: learner.openBookIntroducedIDs).map {
                         NativeFocusedAssessmentCard(item: $0.item, kind: $0.kind, options: $0.options.shuffled())
                     }
             } else { cards = [] }
@@ -157,6 +157,6 @@ struct NativeAdaptiveJourneyScreen: View {
 
     private func continueJourney() {
         guard let next else { return }
-        navigation.openPractice(next.route)
+        navigation.openPractice(.adaptiveActivity(nodeID: next.id))
     }
 }

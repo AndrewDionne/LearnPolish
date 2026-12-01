@@ -48,6 +48,7 @@ struct GuidedFoundationsScreen: View {
 /// playback, a reveal, nor Skip can fabricate attempts or scores.
 struct GuidedPracticeScreen: View {
     let step: GuidedFoundationStep
+    var adaptiveJourney: Bool = false
 
     @EnvironmentObject private var learner: LocalLearningStore
     @EnvironmentObject private var reviewer: NativeOnDevicePronunciation
@@ -82,15 +83,17 @@ struct GuidedPracticeScreen: View {
                 Spacer()
                 ContentUnavailableView(
                     "End of activity", systemImage: "checkmark.circle",
-                    description: Text("\(learner.guidedPractisedCount(step)) of \(step.items.count) original phrases practised. Unanswered recall checks remain available."))
-                if learner.unifiedJourney?.node(for: .guided(step.id)) != nil {
-                    NavigationLink(value: PracticeRoute.adaptiveJourney(afterNodeID: "g:" + step.id)) {
+                    description: Text(adaptiveJourney ? "Your learning position is saved." : "\(learner.guidedPractisedCount(step)) of \(step.items.count) original phrases practised. Unanswered recall checks remain available."))
+                if adaptiveJourney || following != nil {
+                    NavigationLink(value: adaptiveJourney
+                                   ? PracticeRoute.adaptiveJourney(afterNodeID: nil)
+                                   : following!.route) {
                         Label("Continue", systemImage: "arrow.right")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
                 }
-                if let remaining = GuidedExercisePlan.nextPhase(
+                if !adaptiveJourney, let remaining = GuidedExercisePlan.nextPhase(
                     step: step, records: learner.profile.records) {
                     Button("Revisit unfinished practice") {
                         phase = remaining.0
@@ -101,14 +104,16 @@ struct GuidedPracticeScreen: View {
                     }
                     .buttonStyle(.bordered)
                 }
-                Button("Practise again") {
-                    phase = .introduce
-                    itemIndex = 0
-                    finished = false
-                    resetPresentation()
-                    rememberPosition()
+                if !adaptiveJourney {
+                    Button("Practise again") {
+                        phase = .introduce
+                        itemIndex = 0
+                        finished = false
+                        resetPresentation()
+                        rememberPosition()
+                    }
+                    .buttonStyle(.bordered)
                 }
-                .buttonStyle(.bordered)
                 if let error = learner.saveError {
                     Label(error, systemImage: "exclamationmark.triangle")
                         .font(.footnote).foregroundStyle(.red)
@@ -134,7 +139,7 @@ struct GuidedPracticeScreen: View {
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
-                        if !earlierPractice.isEmpty {
+                        if !adaptiveJourney && !earlierPractice.isEmpty {
                             DisclosureGroup("Earlier learning to revisit (\(earlierPractice.count))") {
                                 ForEach(earlierPractice) { earlier in
                                     NavigationLink {
@@ -219,11 +224,16 @@ struct GuidedPracticeScreen: View {
                     }
                     .disabled(itemIndex == 0)
                     Spacer()
-                    Button("Skip") {
-                        advance()
+                    if adaptiveJourney {
+                        Button("Continue") { advance() }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(audio.isRecording || audio.isStarting || audio.isPreparingRecording)
+                            .accessibilityHint("Save study of this word without an assessment or XP")
+                    } else {
+                        Button("Skip") { advance() }
+                            .buttonStyle(.bordered)
+                            .accessibilityHint("No attempt or XP is awarded for skipping")
                     }
-                    .buttonStyle(.bordered)
-                    .accessibilityHint("No attempt or XP is awarded for skipping")
                 }
                 .padding(.bottom, 8)
             }
@@ -232,6 +242,15 @@ struct GuidedPracticeScreen: View {
         .navigationTitle(step.title)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
+            if adaptiveJourney {
+                phase = .introduce
+                if let pending = firstUnintroducedIndex {
+                    itemIndex = pending
+                    finished = false
+                    rememberPosition()
+                } else { finished = true }
+                return
+            }
             if let pending = GuidedExercisePlan.nextPhase(
                 step: step, records: learner.profile.records) {
                 phase = pending.0
@@ -367,9 +386,33 @@ struct GuidedPracticeScreen: View {
             + Text(String(item.polish[range.upperBound...]))
     }
 
+    private var firstUnintroducedIndex: Int? {
+        step.items.firstIndex {
+            !NativeOpenBookIntroductions.contains($0.id, records: learner.profile.records,
+                                                  explicitIDs: learner.openBookIntroducedIDs)
+        }
+    }
+
     private func advance() {
+        if adaptiveJourney {
+            guard let source else { return }
+            if !NativeOpenBookIntroductions.contains(source.id, records: learner.profile.records,
+                                                      explicitIDs: learner.openBookIntroducedIDs) {
+                guard learner.confirmOpenBookIntroduction(source) else { return }
+            }
+            if let next = firstUnintroducedIndex {
+                itemIndex = next
+                resetPresentation()
+                rememberPosition()
+            } else {
+                audio.discard()
+                finished = true
+            }
+            return
+        }
         guard itemIndex + 1 < step.items.count else {
-            if phase == .introduce && GuidedExercisePlan.hasRecap(step) {
+            if phase == .introduce && GuidedExercisePlan.hasRecap(step) &&
+               step.items.allSatisfy({ GuidedExercisePlan.introduced($0, records: learner.profile.records) }) {
                 phase = .recap
                 itemIndex = 0
                 return

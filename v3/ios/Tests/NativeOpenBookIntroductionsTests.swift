@@ -55,4 +55,34 @@ import XCTest
         XCTAssertEqual(NativeOpenBookIntroductions.merged(["one": b], ["one": a, "two": b]),
                        ["one": a, "two": b])
     }
+    func testForwardJourneyUsesExposureNotQuizCompletionOrOptionalRevisit() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("learner.json")
+        let learner = LocalLearningStore(storageURL: url)
+        let journey = try XCTUnwrap(learner.unifiedJourney)
+        let first = try XCTUnwrap(journey.nodes.first)
+        XCTAssertEqual(learner.adaptiveJourneyNextNode?.id, first.id)
+        let second = journey.nodes[1]
+        let laterID = try XCTUnwrap(second.sourceIDs.first)
+        let later = try XCTUnwrap(learner.lessons.flatMap(\.items).first { $0.id == laterID })
+        XCTAssertTrue(learner.confirmOpenBookIntroduction(later))
+        XCTAssertEqual(learner.adaptiveJourneyNextNode?.id, first.id)
+        let firstItems = try first.sourceIDs.map { id in
+            try XCTUnwrap(learner.lessons.flatMap(\.items).first { $0.id == id })
+        }
+        for item in firstItems { XCTAssertTrue(learner.confirmOpenBookIntroduction(item)) }
+        XCTAssertEqual(learner.adaptiveJourneyNextNode?.id, second.id)
+        XCTAssertEqual(learner.adaptiveJourneyCoveredCount, 1)
+        XCTAssertEqual(learner.attempts, 0)
+        let tested = try XCTUnwrap(firstItems.first)
+        XCTAssertTrue(learner.recordAttempt(item: tested, mode: .learn,
+            understood: false, evidence: .readingRecall))
+        XCTAssertEqual(learner.adaptiveJourneyNextNode?.id, second.id)
+        let reopened = LocalLearningStore(storageURL: url)
+        XCTAssertEqual(reopened.adaptiveJourneyNextNode?.id, second.id)
+        XCTAssertEqual(reopened.adaptiveJourneyCoveredCount, 1)
+        XCTAssertNoThrow(try reopened.makeLocalExport())
+    }
+
 }

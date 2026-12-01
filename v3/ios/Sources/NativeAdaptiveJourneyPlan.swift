@@ -19,16 +19,47 @@ enum NativeAdaptiveJourneyPlan {
         let neverTested: Bool
     }
 
+    /// Introduction completion is separate from objective proficiency.
+    /// A legacy guided recap or a missed retrieval never moves this
+    /// source-order cursor backward. Non-vocabulary source activities
+    /// retain their existing authentic attempt requirements.
+    static func nextNode(journey: NativeUnifiedJourney,
+                         guided: [GuidedFoundationStep], core: CoreJourney,
+                         records: [String: PracticeRecord],
+                         explicitIntroductions: Set<String>) -> NativeUnifiedJourneyNode? {
+        journey.nodes.first { node in
+            switch node.route {
+            case .guided:
+                return node.sourceIDs.contains {
+                    !NativeOpenBookIntroductions.contains($0, records: records,
+                                                         explicitIDs: explicitIntroductions)
+                }
+            case .lesson(let id):
+                if let lesson = core.ordered.first(where: { $0.id == id }),
+                   lesson.kind == "vocabulary", lesson.microDialogues?.isEmpty != false {
+                    return node.sourceIDs.contains {
+                        !NativeOpenBookIntroductions.contains($0, records: records,
+                                                             explicitIDs: explicitIntroductions)
+                    }
+                }
+                return !journey.progress(node, guided: guided, core: core, records: records).complete
+            default:
+                return false
+            }
+        }
+    }
+
     /// Keep the fixed curriculum order and omit voluntarily visited future
     /// nodes from the automatic insertion pool. A duplicated source ID is
     /// eligible once its first occurrence is in the current prefix.
     static func allowedIDs(journey: NativeUnifiedJourney,
                            guided: [GuidedFoundationStep], core: CoreJourney,
-                           records: [String: PracticeRecord]) -> Set<String> {
+                           records: [String: PracticeRecord],
+                           explicitIntroductions: Set<String> = []) -> Set<String> {
         let nodes = journey.nodes
-        let index = nodes.firstIndex {
-            !journey.progress($0, guided: guided, core: core, records: records).complete
-        } ?? nodes.count
+        let pending = nextNode(journey: journey, guided: guided, core: core, records: records,
+                               explicitIntroductions: explicitIntroductions)
+        let index = pending.flatMap { next in nodes.firstIndex { $0.id == next.id } } ?? nodes.count
         return Set(nodes.prefix(min(index + 1, nodes.count)).flatMap(\.sourceIDs))
     }
 
@@ -88,7 +119,7 @@ enum NativeAdaptiveJourneyPlan {
     /// due skills. Never select not-yet-due successful skills just to fill.
     static func snapshot(lessons: [Lesson], records: [String: PracticeRecord],
                          events: [NativePracticeEvent], allowedIDs: Set<String>,
-                         now: Date) -> [NativeFocusedAssessmentCard] {
+                         now: Date, explicitIntroductions: Set<String> = []) -> [NativeFocusedAssessmentCard] {
         let states = dueStates(events: events, allowedIDs: allowedIDs, now: now)
         let limit = insertionLimit(events: events, allowedIDs: allowedIDs, now: now)
         var candidates: [(card: NativeFocusedAssessmentCard, due: Due, order: Int)] = []
@@ -98,8 +129,9 @@ enum NativeAdaptiveJourneyPlan {
                 return state.date <= now
             }
             let cards = NativeFocusedAssessmentQueue.snapshot(
-                kind: kind, lessons: lessons, records: records,
-                events: events, allowedIDs: allowedIDs, targetIDs: Set(targets))
+                kind: kind, lessons: lessons, records: records, limit: 482,
+                events: events, allowedIDs: allowedIDs, targetIDs: Set(targets),
+                explicitIntroductions: explicitIntroductions, candidateLimit: 482)
             for card in cards {
                 let due = states[SkillKey(itemID: card.id, kind: kind)] ??
                     Due(date: .distantPast, missed: false, neverTested: true)

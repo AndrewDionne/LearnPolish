@@ -15,16 +15,14 @@ struct NativeUnifiedJourneyOverviewScreen: View {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("First words to practical conversations")
                             .font(.title3.weight(.semibold))
-                        let complete = learner.unifiedJourneyStepsCompleted
+                        let complete = learner.adaptiveJourneyCoveredCount
                         let count = learner.unifiedJourneyStepsTotal
                         ProgressView(value: Double(complete),
                                      total: Double(max(count, 1)))
-                        Text("\(complete) of \(count) activities practised")
+                        Text("\(complete) of \(count) activities covered")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
-                        if let next = journey.nextUnpractised(
-                            guided: learner.guidedFoundations, core: core,
-                            records: learner.profile.records) {
+                        if let next = learner.adaptiveJourneyNextNode {
                             Button {
                                 navigation.openPractice(.adaptiveJourney(afterNodeID: nil))
                             } label: {
@@ -33,8 +31,12 @@ struct NativeUnifiedJourneyOverviewScreen: View {
                             }
                             .buttonStyle(.borderedProminent)
                         } else {
-                            Label("Every activity has a saved attempt",
-                                  systemImage: "checkmark.circle")
+                            Button {
+                                navigation.openPractice(.adaptiveJourney(afterNodeID: nil))
+                            } label: {
+                                Label("Continue", systemImage: "arrow.right")
+                            }
+                            .buttonStyle(.borderedProminent)
                         }
                     }
                     .padding(.vertical, 5)

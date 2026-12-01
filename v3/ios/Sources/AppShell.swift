@@ -60,6 +60,35 @@ struct PracticeDestinationScreen: View {
             TouristUnitsScreen()
         case .adaptiveJourney(let afterNodeID):
             NativeAdaptiveJourneyScreen(afterNodeID: afterNodeID)
+        case .adaptiveActivity(let nodeID):
+            if let node = learner.unifiedJourney?.nodes.first(where: { $0.id == nodeID }) {
+                adaptiveActivity(node.route)
+            } else {
+                ContentUnavailableView("Activity unavailable", systemImage: "exclamationmark.triangle")
+            }
+        }
+    }
+
+    @ViewBuilder private func adaptiveActivity(_ route: PracticeRoute) -> some View {
+        switch route {
+        case .guided(let id):
+            if let step = learner.guidedFoundations.first(where: { $0.id == id }) {
+                GuidedPracticeScreen(step: step, adaptiveJourney: true)
+            } else {
+                ContentUnavailableView("Activity unavailable", systemImage: "exclamationmark.triangle")
+            }
+        case .lesson(let id):
+            if let lesson = learner.lessons.first(where: { $0.id == id }) {
+                if lesson.microDialogues?.isEmpty == false {
+                    NativeDialoguePracticeScreen(lesson: lesson, adaptiveJourney: true)
+                } else {
+                    LessonScreen(lesson: lesson, resumeAtNextUnseen: true, adaptiveJourney: true)
+                }
+            } else {
+                ContentUnavailableView("Activity unavailable", systemImage: "exclamationmark.triangle")
+            }
+        default:
+            ContentUnavailableView("Activity unavailable", systemImage: "exclamationmark.triangle")
         }
     }
 }
@@ -129,9 +158,9 @@ struct HomeScreen: View {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Continue your journey").font(.headline)
                         if learner.unifiedJourneyStepsTotal > 0 {
-                            ProgressView(value: Double(learner.unifiedJourneyStepsCompleted),
+                            ProgressView(value: Double(learner.adaptiveJourneyCoveredCount),
                                          total: Double(learner.unifiedJourneyStepsTotal))
-                            Text("\(learner.unifiedJourneyStepsCompleted) of \(learner.unifiedJourneyStepsTotal) Journey 1 activities practised")
+                            Text("\(learner.adaptiveJourneyCoveredCount) of \(learner.unifiedJourneyStepsTotal) Journey 1 activities covered")
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
                         if let route = learner.homeLearningRoute {
@@ -515,14 +544,13 @@ struct ReviewScreen: View {
             if let error = learner.catalogError {
                 Section { Text(error).foregroundStyle(.red) }
             }
-            if let journey = learner.unifiedJourney, let core = learner.coreJourney {
-                let pending = journey.nextUnpractised(
-                    guided: learner.guidedFoundations, core: core, records: learner.profile.records)
+            if learner.unifiedJourney != nil {
+                let pending = learner.adaptiveJourneyNextNode
                 Section("Continue Journey 1") {
                     NavigationLink(value: PracticeRoute.adaptiveJourney(afterNodeID: nil)) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(pending?.title ?? "Reinforce your learning").font(.headline)
-                            Text("\(learner.unifiedJourneyStepsCompleted) of \(learner.unifiedJourneyStepsTotal) activities practised")
+                            Text("\(learner.adaptiveJourneyCoveredCount) of \(learner.unifiedJourneyStepsTotal) activities covered")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }

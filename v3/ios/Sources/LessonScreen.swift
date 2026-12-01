@@ -7,6 +7,7 @@ struct LessonScreen: View {
     // Frozen review item IDs captured when the learner opens the review session.
     var dueItemIDs: [String]? = nil
     var resumeAtNextUnseen: Bool = false
+    var adaptiveJourney: Bool = false
 
     @EnvironmentObject private var learner: LocalLearningStore
     @EnvironmentObject private var reviewer: NativeOnDevicePronunciation
@@ -23,6 +24,8 @@ struct LessonScreen: View {
     @State private var speechFeedback: NativeSpeechFeedback?
     @State private var finished = false
     @State private var showingSourceIntroduction = false
+
+    private var adaptiveVocabulary: Bool { adaptiveJourney && lesson.kind == "vocabulary" && dueItemIDs == nil }
 
     private var sourceIntroduction: NativeSourceIntroLesson? {
         learner.sourceExposure?.preparation(for: lesson, mode: mode)
@@ -68,7 +71,7 @@ struct LessonScreen: View {
                     .foregroundStyle(.secondary)
                     .padding(.vertical, 6)
 
-                if dueItemIDs == nil && sections.count > 1 {
+                if !adaptiveVocabulary && dueItemIDs == nil && sections.count > 1 {
                     Picker("Numbers practice", selection: $batch) {
                         ForEach(sections) { section in
                             Text(section.title).tag(section.id)
@@ -111,19 +114,22 @@ struct LessonScreen: View {
                     Button {
                         advance()
                     } label: {
-                        Label(index + 1 == currentItems.count ? "Finish" : "Next",
+                        Label(adaptiveVocabulary ? "Continue" : index + 1 == currentItems.count ? "Finish" : "Next",
                               systemImage: "chevron.right")
                     }
                     .buttonStyle(.borderedProminent)
+                    .disabled(adaptiveVocabulary && (audio.isRecording || audio.isStarting || audio.isPreparingRecording))
                 }
                 .padding(.bottom, 8)
             } else {
                 Spacer()
                 ContentUnavailableView("Session finished", systemImage: "checkmark.circle",
                                        description: Text("Your progress is saved on this iPhone."))
-                Button("Practise again") { index = 0; finished = false; resetCard() }
-                    .buttonStyle(.borderedProminent)
-                if dueItemIDs == nil && batch + 1 < sections.count {
+                if !adaptiveJourney {
+                    Button("Practise again") { index = 0; finished = false; resetCard() }
+                        .buttonStyle(.borderedProminent)
+                }
+                if !adaptiveVocabulary && dueItemIDs == nil && batch + 1 < sections.count {
                     Button("Next section") {
                         batch += 1
                         index = 0
@@ -133,10 +139,15 @@ struct LessonScreen: View {
                     }
                     .buttonStyle(.bordered)
                 }
-                if dueItemIDs == nil,
-                   learner.unifiedJourney?.node(for: .lesson(lesson.id)) != nil {
-                    NavigationLink(value: PracticeRoute.adaptiveJourney(afterNodeID: "l:" + lesson.id)) {
+                if adaptiveJourney && dueItemIDs == nil {
+                    NavigationLink(value: PracticeRoute.adaptiveJourney(afterNodeID: nil)) {
                         Label("Continue", systemImage: "arrow.right")
+                    }
+                    .buttonStyle(.borderedProminent)
+                } else if dueItemIDs == nil,
+                          let following = learner.unifiedJourney?.next(after: .lesson(lesson.id)) {
+                    NavigationLink(value: following.route) {
+                        Label("Next: \(following.title)", systemImage: "arrow.right")
                     }
                     .buttonStyle(.bordered)
                 } else if dueItemIDs == nil,
@@ -160,6 +171,12 @@ struct LessonScreen: View {
         .navigationTitle(lesson.title)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
+            if adaptiveVocabulary {
+                mode = .speak
+                if !moveToNextIntroduction() { finished = true }
+                showingSourceIntroduction = sourceIntroduction != nil && !finished
+                return
+            }
             // Scheduled due-review cards remain Learn. Regular source-backed
             // journeys choose a response type automatically for each item.
             mode = .learn
@@ -194,13 +211,14 @@ struct LessonScreen: View {
         }
         .onDisappear { audio.discard() }
         .onChange(of: index) { _, _ in
-            mode = dueItemIDs == nil
+            mode = adaptiveVocabulary ? .speak : dueItemIDs == nil
                 ? NativeExercisePlan.mode(for: lesson, item: item,
                                          records: learner.profile.records) : .learn
             resetCard()
             remember()
         }
         .onChange(of: batch) { _, _ in
+            if adaptiveVocabulary { return }
             index = 0
             mode = dueItemIDs == nil
                 ? NativeExercisePlan.mode(for: lesson, item: item,
@@ -496,6 +514,7 @@ struct LessonScreen: View {
     /// immediately reinforce it with an objective Learn question. A Skip/Next
     /// tap still advances without awarding an attempt.
     private func finishSpeakOrReinforce() {
+        if adaptiveVocabulary { advance(); return }
         guard dueItemIDs == nil,
               NativeExercisePlan.mode(for: lesson, item: item,
                                       records: learner.profile.records) == .learn
@@ -508,7 +527,34 @@ struct LessonScreen: View {
         remember()
     }
 
+    /// Select the first not-yet-introduced source item, independent of
+    /// any optional manual practice cursor or retrieval outcome.
+    @discardableResult
+    private func moveToNextIntroduction() -> Bool {
+        guard let next = lesson.items.first(where: {
+            !NativeOpenBookIntroductions.contains($0.id, records: learner.profile.records,
+                                                  explicitIDs: learner.openBookIntroducedIDs)
+        }), let section = sections.firstIndex(where: { $0.items.contains { $0.id == next.id } }),
+              let position = sections[section].items.firstIndex(where: { $0.id == next.id })
+        else { return false }
+        batch = section
+        index = position
+        mode = .speak
+        finished = false
+        resetCard()
+        remember()
+        return true
+    }
+
     private func advance() {
+        if adaptiveVocabulary {
+            guard learner.confirmOpenBookIntroduction(item) else { return }
+            if !moveToNextIntroduction() {
+                audio.discard()
+                finished = true
+            }
+            return
+        }
         if index < currentItems.count - 1 {
             index += 1
         } else {

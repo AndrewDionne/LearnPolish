@@ -5,6 +5,7 @@ import SwiftUI
 /// There is no generated speech, unreviewed distractor or artificial score.
 struct NativeDialoguePracticeScreen: View {
     let lesson: Lesson
+    var adaptiveJourney: Bool = false
 
     @EnvironmentObject private var learner: LocalLearningStore
     @StateObject private var audio = NativeAudio()
@@ -35,9 +36,14 @@ struct NativeDialoguePracticeScreen: View {
                     selectedAnswer = nil
                 }
                 .buttonStyle(.borderedProminent)
-                if learner.unifiedJourney?.node(for: .lesson(lesson.id)) != nil {
-                    NavigationLink(value: PracticeRoute.adaptiveJourney(afterNodeID: "l:" + lesson.id)) {
+                if adaptiveJourney {
+                    NavigationLink(value: PracticeRoute.adaptiveJourney(afterNodeID: nil)) {
                         Label("Continue", systemImage: "arrow.right")
+                    }
+                    .buttonStyle(.borderedProminent)
+                } else if let following = learner.unifiedJourney?.next(after: .lesson(lesson.id)) {
+                    NavigationLink(value: following.route) {
+                        Label("Next: \(following.title)", systemImage: "arrow.right")
                     }
                     .buttonStyle(.bordered)
                 }
