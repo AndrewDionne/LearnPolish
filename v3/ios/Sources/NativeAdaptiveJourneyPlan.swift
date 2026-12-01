@@ -4,7 +4,7 @@ import Foundation
 /// Only original, introduced vocabulary and actual skill-specific journal
 /// answers are used. Existing focused tests can still be opened voluntarily.
 enum NativeAdaptiveJourneyPlan {
-    static let objectiveKinds: [NativeFocusedAssessmentKind] = [.reading, .listening, .vocabulary]
+    static let objectiveKinds: [NativeFocusedAssessmentKind] = [.reading, .listening, .vocabulary, .writtenRecall]
     private static let intervals = [1, 3, 7, 14, 30, 60, 90]
     private static let retryDelay: TimeInterval = 15 * 60
 
@@ -191,9 +191,17 @@ enum NativeAdaptiveJourneyPlan {
                                exposureTimes: exposureTimes, remedialStudies: remedialStudies)
         let limit = insertionLimit(events: events, allowedIDs: allowedIDs, now: now)
         var candidates: [(card: NativeFocusedAssessmentCard, due: Due, order: Int)] = []
+        // Unaided production follows a successful recognition/comprehension
+        // event, or is revisited after its own genuine earlier attempt.
+        let recognised = Set(events.filter {
+            $0.at <= now && $0.outcome == .understood &&
+            [.vocabularyRecall, .readingRecall, .listeningRecall].contains($0.evidence)
+        }.map(\.itemID))
         for (order, kind) in objectiveKinds.enumerated() {
             let targets = allowedIDs.filter { id in
-                guard let state = states[SkillKey(itemID: id, kind: kind)] else { return true }
+                let state = states[SkillKey(itemID: id, kind: kind)]
+                if kind == .writtenRecall, state == nil, !recognised.contains(id) { return false }
+                guard let state else { return true }
                 return state.date <= now
             }
             let cards = NativeFocusedAssessmentQueue.snapshot(

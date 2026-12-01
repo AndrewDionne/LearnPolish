@@ -3,7 +3,7 @@ import Foundation
 /// A receipt is only a confirmed open-book presentation. The journal
 /// remains the sole source of objective answers and active missed skills.
 enum NativeAdaptiveRemediation {
-    static let maximumReceipts = 482 * 3
+    static let maximumReceipts = 482 * 4
 
     static func latestMisses(events: [NativePracticeEvent]) -> [String: NativePracticeEvent] {
         var latest = [NativeAdaptiveJourneyPlan.SkillKey: NativePracticeEvent]()

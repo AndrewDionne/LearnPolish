@@ -31,6 +31,9 @@ import XCTest
                     XCTAssertTrue(card.options.isEmpty)
                     XCTAssertNil(card.correctOption)
                     XCTAssertNotNil(card.item.audio)
+                } else if kind == .writtenRecall {
+                    XCTAssertTrue(card.options.isEmpty)
+                    XCTAssertEqual(card.correctOption, card.item.polish)
                 } else {
                     XCTAssertEqual(card.options.count, 3)
                     XCTAssertEqual(Set(card.options).count, 3)
@@ -44,7 +47,7 @@ import XCTest
                 if kind == .listening {
                     XCTAssertNil(card.prompt)
                     XCTAssertNotNil(card.item.audio)
-                } else if kind == .vocabulary {
+                } else if kind == .vocabulary || kind == .writtenRecall {
                     XCTAssertEqual(card.prompt, card.item.english)
                 } else {
                     XCTAssertEqual(card.prompt, card.item.polish)
@@ -60,6 +63,7 @@ import XCTest
             XCTAssertTrue(queue(kind, lesson: lesson, known: two).isEmpty)
         }
         XCTAssertFalse(queue(.pronunciation, lesson: lesson, known: two).isEmpty)
+        XCTAssertFalse(queue(.writtenRecall, lesson: lesson, known: two).isEmpty)
         let known = lesson.items
         let first = queue(.reading, lesson: lesson, known: known, limit: 200)
         let second = queue(.reading, lesson: lesson, known: known, limit: 200)
@@ -221,4 +225,42 @@ import XCTest
         XCTAssertNotEqual(next.first?.id, target.id)
         XCTAssertNil(NativeFocusedAssessmentSummary.results(kind: .vocabulary, events: history))
     }
+    func testUnaidedRecallPreservesDiacriticsAndAbstainsFromAmbiguousPrompts() throws {
+        XCTAssertTrue(NativeWrittenRecall.matches("  DZIĘKUJĘ! ", taught: "Dziękuję"))
+        XCTAssertTrue(NativeWrittenRecall.matches("dzień   dobry.", taught: "Dzień dobry"))
+        XCTAssertFalse(NativeWrittenRecall.matches("dziekuje", taught: "Dziękuję"))
+        XCTAssertFalse(NativeWrittenRecall.usable("   ! "))
+        let lesson = try vocabulary()
+        let item = try XCTUnwrap(lesson.items.first)
+        let meaning = NativeWrittenRecall.normalise(item.english)
+        let form = NativeWrittenRecall.normalise(item.polish)
+        XCTAssertTrue(NativeWrittenRecall.eligible(item, forms: [meaning: [form]]))
+        XCTAssertFalse(NativeWrittenRecall.eligible(item, forms: [meaning: [form,"inna forma"]]))
+        let cards = queue(.writtenRecall, lesson: lesson, known: [item])
+        let card = try XCTUnwrap(cards.first)
+        XCTAssertEqual(card.prompt, item.english)
+        XCTAssertTrue(card.options.isEmpty)
+        XCTAssertFalse(card.acceptsAnswer(" "))
+        XCTAssertTrue(card.answerIsCorrect(item.polish.uppercased()))
+        XCTAssertFalse(card.answerIsCorrect("inna forma"))
+    }
+
+    func testWrittenRecallEvidenceIsIndependentAndSurvivesReopen() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("learner.json")
+        let learner = LocalLearningStore(storageURL: url)
+        let item = try XCTUnwrap(learner.lessons.first { $0.id == "numbers_1-20" }?.items.first)
+        XCTAssertFalse(learner.recordAttempt(item: item, mode: .learn, understood: true, evidence: .writtenRecall))
+        XCTAssertTrue(learner.confirmOpenBookIntroduction(item))
+        XCTAssertTrue(learner.recordAttempt(item: item, mode: .learn, understood: true, evidence: .vocabularyRecall))
+        XCTAssertTrue(learner.recordAttempt(item: item, mode: .learn, understood: false, evidence: .writtenRecall))
+        let reopened = LocalLearningStore(storageURL: url)
+        let history = try XCTUnwrap(reopened.profile.practiceJournal?.events)
+        XCTAssertEqual(NativeFocusedAssessmentSummary.results(kind: .vocabulary, events: history)?.correct, 1)
+        XCTAssertEqual(NativeFocusedAssessmentSummary.results(kind: .writtenRecall, events: history)?.correct, 0)
+        XCTAssertEqual(NativeFocusedAssessmentSummary.results(kind: .writtenRecall, events: history)?.answered, 1)
+        XCTAssertNoThrow(try reopened.makeLocalExport())
+    }
+
 }

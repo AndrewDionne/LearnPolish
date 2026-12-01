@@ -13,6 +13,7 @@ struct NativeAdaptiveJourneyScreen: View {
     @State private var cards: [NativeFocusedAssessmentCard]?
     @State private var index = 0
     @State private var selected: String?
+    @State private var typedAnswer = ""
     @State private var heard = false
     @State private var playbackToken = UUID()
 
@@ -60,6 +61,9 @@ struct NativeAdaptiveJourneyScreen: View {
                             }
                             .buttonStyle(.borderedProminent)
                         }
+                        if card.kind == .writtenRecall && selected == nil {
+                            NativeWrittenRecallInput(answer: $typedAnswer) { submit(typedAnswer, card: card) }
+                        }
                         ForEach(card.options, id: \.self) { option in
                             Button { submit(option, card: card) } label: {
                                 HStack {
@@ -77,8 +81,9 @@ struct NativeAdaptiveJourneyScreen: View {
                             .disabled(selected != nil || (card.kind == .listening && !heard))
                         }
                         if let selected {
-                            Label(selected == card.correctOption ? "Correct" : "We'll practise this again",
-                                  systemImage: selected == card.correctOption ? "checkmark.circle" : "arrow.clockwise")
+                            Label(card.answerIsCorrect(selected) ? "Correct" :
+                                  card.kind == .writtenRecall ? "Review the taught form" : "We'll practise this again",
+                                  systemImage: card.answerIsCorrect(selected) ? "checkmark.circle" : "arrow.clockwise")
                             Text(card.item.polish).font(.title2.weight(.semibold))
                             Text(card.item.english).foregroundStyle(.secondary)
                             if let guide = card.item.pronunciation, !guide.isEmpty {
@@ -166,12 +171,13 @@ struct NativeAdaptiveJourneyScreen: View {
     }
 
     private func submit(_ option: String, card: NativeFocusedAssessmentCard) {
-        guard card.remedialMissID == nil, selected == nil, current?.id == card.id, card.options.contains(option),
-              let correct = card.correctOption, let evidence = card.kind.evidence,
+        guard card.remedialMissID == nil, selected == nil, current?.id == card.id, card.acceptsAnswer(option),
+              let evidence = card.kind.evidence,
               card.kind != .listening || heard else { return }
         NativePracticeSubmission.commit(store: learner, item: card.item, mode: card.kind.mode,
-            understood: option == correct, evidence: evidence) {
+            understood: card.answerIsCorrect(option), evidence: evidence) {
                 selected = option
+                typedAnswer = ""
             }
     }
 
@@ -179,6 +185,7 @@ struct NativeAdaptiveJourneyScreen: View {
         playbackToken = UUID()
         audio.discard()
         selected = nil
+        typedAnswer = ""
         heard = false
         index += 1
         if current == nil { continueJourney() }

@@ -51,6 +51,7 @@ struct NativeFocusedAssessmentSession: View {
     @State private var cards: [NativeFocusedAssessmentCard]
     @State private var index = 0
     @State private var selected: String?
+    @State private var typedAnswer = ""
     @State private var playedReference = false
     @State private var feedback: NativeSpeechFeedback?
     @State private var reviewedGeneration: UUID?
@@ -195,6 +196,7 @@ struct NativeFocusedAssessmentSession: View {
                 }
                 index = 0
                 selected = nil
+                typedAnswer = ""
                 playedReference = false
                 feedback = nil
                 reviewedGeneration = nil
@@ -229,6 +231,9 @@ struct NativeFocusedAssessmentSession: View {
             }
             .buttonStyle(.borderedProminent)
         }
+        if kind == .writtenRecall && selected == nil {
+            NativeWrittenRecallInput(answer: $typedAnswer) { submit(typedAnswer, card: card) }
+        }
         ForEach(card.options, id: \.self) { option in
             Button {
                 submit(option, card: card)
@@ -250,8 +255,9 @@ struct NativeFocusedAssessmentSession: View {
         // No reference spelling in Listening and no translation in Reading
         // until a real answer has been persisted. Skip reveals nothing.
         if let selected {
-            Label(selected == card.correctOption ? "Correct" : "Needs practice",
-                  systemImage: selected == card.correctOption ? "checkmark.circle" : "arrow.clockwise")
+            Label(card.answerIsCorrect(selected) ? "Correct" :
+                  kind == .writtenRecall ? "Review the taught form" : "Needs practice",
+                  systemImage: card.answerIsCorrect(selected) ? "checkmark.circle" : "arrow.clockwise")
             VStack(alignment: .leading, spacing: 5) {
                 Text(card.item.polish).font(.title2.weight(.semibold))
                 Text(card.item.english).foregroundStyle(.secondary)
@@ -321,14 +327,16 @@ struct NativeFocusedAssessmentSession: View {
     }
 
     private func submit(_ option: String, card: NativeFocusedAssessmentCard) {
-        guard selected == nil, card.options.contains(option),
-              let expected = card.correctOption, let evidence = kind.evidence,
+        guard selected == nil, current?.id == card.id, card.acceptsAnswer(option),
+              let evidence = kind.evidence,
               kind != .listening || playedReference else { return }
+        let success = card.answerIsCorrect(option)
         NativePracticeSubmission.commit(store: learner, item: card.item, mode: kind.mode,
-                                        understood: option == expected, evidence: evidence) {
+                                        understood: success, evidence: evidence) {
             selected = option
+            typedAnswer = ""
             answered += 1
-            if option == expected { correct += 1 }
+            if success { correct += 1 }
             else { missedIDs.insert(card.id) }
         }
     }
@@ -347,6 +355,7 @@ struct NativeFocusedAssessmentSession: View {
         feedback = nil
         reviewedGeneration = nil
         selected = nil
+        typedAnswer = ""
         playedReference = false
         index += 1
     }

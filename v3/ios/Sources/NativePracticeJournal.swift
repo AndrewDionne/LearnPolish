@@ -18,6 +18,7 @@ struct NativePracticeEvent: Codable, Identifiable, Equatable {
         case readingRecall
         case listeningRecall
         case pronunciationRecall
+        case writtenRecall
 
         // An explicitly recorded focused speaking test is provenance, not
         // an objective answer or an acoustic correctness assessment.
@@ -25,7 +26,7 @@ struct NativePracticeEvent: Codable, Identifiable, Equatable {
 
         var isFocusedRecall: Bool {
             switch self {
-            case .vocabularyRecall, .readingRecall, .listeningRecall, .pronunciationRecall: return true
+            case .vocabularyRecall, .readingRecall, .listeningRecall, .pronunciationRecall, .writtenRecall: return true
             case .matching, .dialogue: return false
             }
         }
@@ -38,7 +39,7 @@ struct NativePracticeEvent: Codable, Identifiable, Equatable {
                 return mode == .listen && lesson.microDialogues?.contains(where: {
                     $0.turns.last?.itemId == item.id
                 }) == true
-            case .vocabularyRecall, .readingRecall:
+            case .vocabularyRecall, .readingRecall, .writtenRecall:
                 // Vocabulary reading/recall remains a Learn source event;
                 // passage-level Read retains its original separate contract.
                 return mode == .learn && lesson.kind == "vocabulary" &&
