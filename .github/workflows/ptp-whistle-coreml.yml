@@ -5,6 +5,7 @@ on:
       - "v3/research/whistle_coreml.py"
       - "v3/ios/scripts/NativeAcousticParityProbe.swift"
       - "v3/ios/Sources/NativeAcousticEncoder.swift"
+      - "v3/ios/Sources/NativeAcousticParitySuite.swift"
       - "v3/ios/Sources/NativeKaldiFbank.swift"
       - "v3/ios/Sources/NativePosteriorReference.swift"
       - ".github/workflows/ptp-whistle-coreml.yml"
@@ -50,6 +51,7 @@ jobs:
             'v3/research/whistle_coreml.py' \
             'v3/ios/scripts/NativeAcousticParityProbe.swift' \
             'v3/ios/Sources/NativeAcousticEncoder.swift' \
+            'v3/ios/Sources/NativeAcousticParitySuite.swift' \
             'v3/ios/Sources/NativeKaldiFbank.swift' \
             'v3/ios/Sources/NativePosteriorReference.swift' \
             '.github/workflows/ptp-whistle-coreml.yml' \
@@ -118,13 +120,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          swiftc -O -swift-version 5 -parse-as-library \
+          swiftc -O -swift-version 5 -D PTP_RESEARCH_CLI -parse-as-library \
             v3/ios/Sources/NativeKaldiFbank.swift \
             v3/ios/Sources/NativePosteriorReference.swift \
             v3/ios/Sources/NativeAcousticEncoder.swift \
+            v3/ios/Sources/NativeAcousticParitySuite.swift \
             v3/ios/scripts/NativeAcousticParityProbe.swift \
             -o "$RUNNER_TEMP/native-acoustic-probe"
-          "$RUNNER_TEMP/native-acoustic-probe" "$RUNNER_TEMP/WhistleResearch.mlpackage" "$RUNNER_TEMP/native-public-fixtures.json" | tee "$RUNNER_TEMP/native-acoustic-receipt.json"
+          "$RUNNER_TEMP/native-acoustic-probe" "$RUNNER_TEMP" cpu | tee "$RUNNER_TEMP/native-acoustic-receipt.json"
           cat "$RUNNER_TEMP/native-acoustic-receipt.json" >> "$GITHUB_STEP_SUMMARY"
       # Research package stays on the ephemeral runner. Do not upload
       # model weights or install an unlabelled model in the learner app.
