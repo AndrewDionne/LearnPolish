@@ -56,7 +56,18 @@ jobs:
         run: |
           xcodebuild -project v3/ios/PathToPolish.xcodeproj -scheme PathToPolish \
             -configuration Debug -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO \
+            -derivedDataPath "$RUNNER_TEMP/ptp-stamped-build" \
+            "APP_GIT_COMMIT=$(git rev-parse HEAD)" CURRENT_PROJECT_VERSION=1082.52.65 build
+      - name: Verify actual built app identity and Git stamp
+        shell: bash
+        run: |
+          set -euo pipefail
+          PLIST="$RUNNER_TEMP/ptp-stamped-build/Build/Products/Debug-iphonesimulator/PathToPolish.app/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :AppGitCommit' "$PLIST")" = "$(git rev-parse HEAD)"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST")" = "com.pathtopolish.learning"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")" = "1082.52.65"
+          echo "BUILT APP GIT STAMP VERIFIED"
       - name: Run native curriculum and local persistence XCTest suite
         run: |
           SIM_ID="$(xcrun simctl list devices available -j | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{const j=JSON.parse(s);const d=Object.values(j.devices).flat().find(x=>x.isAvailable && x.name.startsWith("iPhone")); if(d)process.stdout.write(d.udid);})')"
