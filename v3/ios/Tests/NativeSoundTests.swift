@@ -55,6 +55,21 @@ import XCTest
         }
     }
 
+    func testSoundGroupLabelsAndHintsCannotDriftFromOriginalSource() throws {
+        let lessons = try CatalogLoader.load()
+        let studio = try NativeSoundStudio.load(lessons: lessons)
+        let deck = try XCTUnwrap(studio.soundLessons.first)
+        let owner = try XCTUnwrap(lessons.first { $0.id == deck.lessonId })
+        let source = try XCTUnwrap(owner.soundGroups)
+        XCTAssertTrue(NativeSoundStudio.groupsMatch(deck.groups, original: source))
+        let first = try XCTUnwrap(source.first)
+        let changed = SoundGroup(id: first.id, label: "Different answer",
+            ipa: first.ipa, hint: first.hint, itemIds: first.itemIds)
+        XCTAssertFalse(NativeSoundStudio.groupsMatch([changed]+Array(source.dropFirst()),original:source))
+        XCTAssertFalse(NativeSoundStudio.groupsMatch(Array(source.reversed()),original:source))
+        XCTAssertFalse(NativeSoundStudio.groupsMatch([first]+Array(source.dropLast()),original:source))
+    }
+
     func testSoundSpeakingUsesOnlyOriginalGroupWordsWithEligibleAudio() throws {
         let lessons = try CatalogLoader.load()
         let studio = try NativeSoundStudio.load(lessons: lessons)
