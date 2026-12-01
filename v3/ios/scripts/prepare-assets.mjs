@@ -110,6 +110,9 @@ const footprintsSource = path.join(atlasDir,'mazowieckie-footprints.json');
   if (raw.length !== 2454844 || createHash('sha256').update(raw).digest('hex') !== digest) {
     throw new Error('Unexpected immutable atlas data identity');
   }
+  // Reproduce all road-derived learning corridors from the exact atlas.
+  // This is a local deterministic geometry check, not an external routing call.
+  execFileSync('node',[path.join(repo,'v3/cartography/build-learning-corridors.mjs'),'--check'],{cwd:repo,stdio:'inherit'});
   const footprints = JSON.parse(fs.readFileSync(footprintsSource,'utf8'));
   const names = [...map.destinations,...map.branches].map(d=>d.name).sort();
   const indices = Object.values(footprints.towns).flat();
