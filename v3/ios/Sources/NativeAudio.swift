@@ -61,12 +61,13 @@ struct NativeRecordingCompletionGate {
         engine.discard(file: takeURL)
     }
 
-    func playFile(_ path: String, rate: Float = 1) {
+    func playFile(_ path: String, rate: Float = 1, onStarted: ((Bool) -> Void)? = nil) {
         guard let file = AudioFiles.referenceURL(for: path) else {
             message = "The original Polish recording is unavailable."
+            onStarted?(false)
             return
         }
-        play(file, rate: rate)
+        play(file, rate: rate, onStarted: onStarted)
     }
 
     func playReference(_ item: LessonItem) {
