@@ -12,6 +12,15 @@ if [[ $# -ne 1 || ! "$1" =~ ^[0-9A-Fa-f]{8}-[0-9A-Fa-f-]+$ ]]; then
   exit 2
 fi
 SELECTED="$1"
+# XcodeGen recreates the project, so a manually selected team from an
+# earlier generated project is not durable. Keep the signing ID local.
+TEAM="${PTP_DEVELOPMENT_TEAM:-${DEVELOPMENT_TEAM:-}}"
+if [[ ! "$TEAM" =~ ^[A-Z0-9]{10}$ ]]; then
+  echo "STOP: set PTP_DEVELOPMENT_TEAM to your existing Apple Developer Team ID." >&2
+  echo "Example: PTP_DEVELOPMENT_TEAM=<10-character-team-id> bash $0 <device-id>" >&2
+  echo "Find your team in Xcode Settings > Accounts; use the team that signed the existing app." >&2
+  exit 2
+fi
 for tool in xcodegen python3 node; do
   command -v "$tool" >/dev/null 2>&1 || { echo "Missing $tool" >&2; exit 2; }
 done
@@ -51,6 +60,7 @@ LOG="$TEMP/build.log"
 if ! xcodebuild -project v3/ios/PathToPolish.xcodeproj -scheme PathToPolish \
   -configuration Debug -destination "platform=iOS,id=$BUILD_DEVICE" \
   -derivedDataPath "$DERIVED" -allowProvisioningUpdates \
+  "DEVELOPMENT_TEAM=$TEAM" "CODE_SIGN_STYLE=Automatic" \
   "APP_GIT_COMMIT=$SHA" "CURRENT_PROJECT_VERSION=$VERSION" build > "$LOG" 2>&1; then
   tail -n 90 "$LOG"; echo "Build FAILED; no installation attempted." >&2; exit 1
 fi
