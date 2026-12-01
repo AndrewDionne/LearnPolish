@@ -36,8 +36,11 @@ struct NativeAcousticDeviceBenchmarkScreen: View {
                 Section("Numerical parity passed") {
                     LabeledContent("Public recordings", value: "\(receipt.rows.count)/13")
                     LabeledContent("Compute", value: receipt.compute)
+                    LabeledContent("Runtime", value: receipt.runtime + " · " + receipt.build)
+                    LabeledContent("Thermal state", value: receipt.initialThermalState + " → " + receipt.finalThermalState)
                     LabeledContent("Compile", value: ms(receipt.compileMilliseconds))
                     LabeledContent("Load", value: ms(receipt.loadMilliseconds))
+                    LabeledContent("First inference", value: ms(receipt.rows.first?.inferenceMilliseconds.first ?? 0))
                     LabeledContent("Warm inference median", value: ms(median(receipt.rows.compactMap { $0.inferenceMilliseconds.last })))
                     LabeledContent("Largest numerical delta", value: String(format: "%.6f", receipt.rows.map(\.maximumDelta).max() ?? 0))
                     ShareLink(item: receiptText(receipt)) { Label("Share research receipt", systemImage: "square.and.arrow.up") }
