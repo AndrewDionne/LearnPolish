@@ -95,6 +95,14 @@ struct HomeScreen: View {
                 }
                 .buttonStyle(.bordered)
                 .accessibilityIdentifier("debug.pronunciation.timing")
+                NavigationLink {
+                    NativeAcousticDeviceBenchmarkScreen()
+                } label: {
+                    Label("Acoustic runtime · developer", systemImage: "waveform.path")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("debug.acoustic.runtime")
                 #endif
 
                 if let message = learner.catalogError {
