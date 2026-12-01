@@ -128,8 +128,8 @@ struct SoundContrastScreen: View {
     @StateObject private var audio = NativeAudio()
     @State private var quiz = false
     @State private var playbackRate: Float = 1
-    @State private var position = 0
-    @State private var choice: String?
+    @State private var round = NativeSoundEarRound(questions: [])
+    @State private var reviewingMisses = false
 
     private func originalGroupWords(_ group: SoundGroup) -> [LessonItem] {
         guard let original = learner.lessons.first(where: { $0.id == lesson.lessonId }) else {
@@ -138,10 +138,10 @@ struct SoundContrastScreen: View {
         return group.itemIds.compactMap { id in original.items.first(where: { $0.id == id }) }
     }
 
-    private var card: NativeSoundRecord { lesson.questions[position] }
-    private var answer: SoundGroup? {
-        guard let id = card.groupId else { return nil }
-        return lesson.groups.first(where: { $0.id == id })
+    private func startRound(_ cards: [NativeSoundRecord]) {
+        audio.discard()
+        round = NativeSoundEarRound(questions: cards.shuffled())
+        reviewingMisses = false
     }
 
     var body: some View {
@@ -166,38 +166,75 @@ struct SoundContrastScreen: View {
             if quiz {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
-                        Text("\(position + 1) / \(lesson.questions.count)")
-                            .font(.subheadline.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                        ProgressView(value: Double(position + 1), total: Double(lesson.questions.count))
-                        Text("Listen to the word. Which sound is highlighted?")
-                            .font(.headline)
-                        Button {
-                            audio.playFile(card.audio, rate: playbackRate)
-                        } label: {
-                            Label("Hear word", systemImage: "play.circle.fill")
-                        }
-                        .buttonStyle(.borderedProminent)
-                        ForEach(lesson.groups) { group in
-                            Button(group.label) { choice = group.id }
+                        if reviewingMisses {
+                            Text("Review missed sounds").font(.headline)
+                            ForEach(round.missed) { word in
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text(lesson.groups.first(where: { $0.id == word.groupId })?.label ?? "")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                    SoundFocusedText(polish: word.polish, focus: word.focus).font(.title2)
+                                    Text(word.english).foregroundStyle(.secondary)
+                                    Button {
+                                        audio.playFile(word.audio, rate: playbackRate)
+                                    } label: { Label("Hear word", systemImage: "play.circle") }
+                                    .buttonStyle(.bordered)
+                                }
+                                Divider()
+                            }
+                            Button("Retest missed sounds") { startRound(round.missed) }
+                                .buttonStyle(.borderedProminent)
+                            Button("Back to results") {
+                                audio.discard()
+                                reviewingMisses = false
+                            }
+                        } else if let card = round.current {
+                            Text("\(round.position + 1) / \(round.questions.count)")
+                                .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                            ProgressView(value: Double(round.answered), total: Double(round.questions.count))
+                            Text("Listen to the word. Which sound does it contain?")
+                                .font(.headline)
+                            Button {
+                                let generation = round.generation
+                                audio.playFile(card.audio, rate: playbackRate) { success in
+                                    round.playbackStarted(success: success, generation: generation)
+                                }
+                            } label: { Label("Hear word", systemImage: "play.circle.fill") }
+                            .buttonStyle(.borderedProminent)
+                            ForEach(lesson.groups) { group in
+                                Button(group.label) {
+                                    _ = round.answer(group.id, allowedGroups: Set(lesson.groups.map(\.id)))
+                                }
                                 .buttonStyle(.bordered)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .disabled(choice != nil)
-                        }
-                        if choice != nil {
-                            Text(choice == card.groupId ? "Correct." : "This word demonstrates:")
-                                .font(.headline)
-                            Text(answer?.label ?? "").font(.title2)
-                            SoundFocusedText(polish: card.polish, focus: card.focus)
-                                .font(.title)
-                            Text(card.english).foregroundStyle(.secondary)
-                            Button(position + 1 == lesson.questions.count ? "Practice again" : "Next word") {
-                                position = position + 1 == lesson.questions.count ? 0 : position + 1
-                                choice = nil
+                                .disabled(!round.heard || round.choice != nil)
                             }
-                            .buttonStyle(.borderedProminent)
+                            if round.choice != nil {
+                                Text(round.choice == card.groupId ? "Correct." : "This word demonstrates:")
+                                    .font(.headline)
+                                Text(lesson.groups.first(where: { $0.id == card.groupId })?.label ?? "")
+                                    .font(.title2)
+                                SoundFocusedText(polish: card.polish, focus: card.focus).font(.title)
+                                Text(card.english).foregroundStyle(.secondary)
+                                Button(round.position + 1 == round.questions.count ? "See results" : "Next word") {
+                                    audio.discard()
+                                    round.advance()
+                                }
+                                .buttonStyle(.borderedProminent)
+                            }
+                        } else if !round.questions.isEmpty {
+                            Text("\(round.correct) / \(round.questions.count) correct")
+                                .font(.largeTitle.bold())
+                            Text("Listening recognition only").foregroundStyle(.secondary)
+                            if !round.missed.isEmpty {
+                                Button("Review missed (\(round.missed.count))") {
+                                    audio.discard()
+                                    reviewingMisses = true
+                                }.buttonStyle(.borderedProminent)
+                            }
+                            Button("Practice all again") { startRound(lesson.questions) }
+                                .buttonStyle(.bordered)
                         }
-                        Text("This ear exercise is for listening practice. It does not claim to grade your pronunciation.")
+                        Text("Listening practice, not a pronunciation score.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -247,7 +284,10 @@ struct SoundContrastScreen: View {
         }
         .navigationTitle(lesson.title)
         .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: quiz) { _, _ in position = 0; choice = nil }
+        .onChange(of: quiz) { _, enabled in
+            if enabled { startRound(lesson.questions) }
+            else { audio.discard(); reviewingMisses = false }
+        }
         .onDisappear { audio.discard() }
     }
 }
