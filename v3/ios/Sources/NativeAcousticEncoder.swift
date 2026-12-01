@@ -55,6 +55,8 @@ actor NativeAcousticEncoder {
     }
 
     nonisolated static func accepts(metadata: [String: String]) -> Bool {
+        metadata["adapter_status"] == nil &&
+        metadata["representation"] != "w23_hidden_frame_adapter" &&
         metadata["model_revision"] == revision &&
         metadata["cat_revision"] == sourceRevision &&
         metadata["weights_sha256"] == weightsSHA256 &&
@@ -133,8 +135,8 @@ actor NativeAcousticEncoder {
     /// Multiarray subscripting respects non-contiguous strides. No assumption
     /// of row-major physical storage, no silent transposition or truncation.
     nonisolated static func validatedMatrix(_ array: MLMultiArray,
-                                            inputFrames: Int) -> [[Double]]? {
-        guard (8...998).contains(inputFrames) else { return nil }
+                                            inputFrames: Int, classes: Int = NativeAcousticEncoder.classes) -> [[Double]]? {
+        guard (8...998).contains(inputFrames), (3...128).contains(classes) else { return nil }
         let expectedFrames = (inputFrames + 3) / 4
         guard array.shape.map(\.intValue) == [1, expectedFrames, classes] else { return nil }
         var result: [[Double]] = []

@@ -45,7 +45,16 @@ def main():
                    help="Write original public PCM and PyTorch evidence to an ephemeral fixture")
     p.add_argument("--compression-study", action="store_true",
                    help="Measure candidate FP16 and INT8 packages without activating them")
+    p.add_argument("--adapter-json", type=Path,
+                   help="Combine a private fixed W23 adapter with the original encoder; local-only")
     args = p.parse_args()
+    if args.adapter_json:
+        if args.native_fixtures or args.compression_study:
+            p.error("Adapter candidate uses a separate output contract; no legacy fixtures/compression")
+        output = args.output.resolve()
+        repo = Path(__file__).resolve().parents[2]
+        if repo in output.parents or output.exists() or output.suffix != ".mlpackage":
+            p.error("Choose a new .mlpackage outside the repository")
     import coremltools as ct
     import numpy as np
     import torch
@@ -68,7 +77,54 @@ def main():
             logits, _ = self.model(features, lengths)
             return torch.log_softmax(logits, dim=-1)
 
-    wrapper = BatchOne(encoder).eval()
+    adapter_metadata = None
+    classes = 37
+    if args.adapter_json:
+        import hashlib
+        from whistle_adapter_export import load, STATUS
+        adapter = load(args.adapter_json)
+        classes = len(adapter["phones"])
+
+        class HiddenFrameBatchOne(torch.nn.Module):
+            def __init__(self, model):
+                super().__init__()
+                self.model = model
+                self.register_buffer("mean", torch.tensor(adapter["mean"],dtype=torch.float32))
+                self.register_buffer("std", torch.tensor(adapter["std"],dtype=torch.float32))
+                self.first = torch.nn.Linear(512,128)
+                self.last = torch.nn.Linear(128,classes)
+                with torch.no_grad():
+                    self.first.weight.copy_(torch.tensor(adapter["weight1"]).reshape(128,512))
+                    self.first.bias.copy_(torch.tensor(adapter["bias1"]))
+                    self.last.weight.copy_(torch.tensor(adapter["weight2"]).reshape(classes,128))
+                    self.last.bias.copy_(torch.tensor(adapter["bias2"]))
+
+            def classify(self, hidden):
+                return torch.log_softmax(self.last(torch.relu(self.first((hidden-self.mean)/self.std))),dim=-1)
+
+            def forward(self, features):
+                lengths = torch.ones_like(features[:,0,0],dtype=torch.long)*features.size(1)
+                hidden, _ = self.model.impl_forward(features,lengths)
+                return self.classify(hidden)
+
+        wrapper = HiddenFrameBatchOne(encoder).eval()
+        with torch.no_grad():
+            for row in adapter["synthetic_probes"]:
+                got = wrapper.classify(torch.tensor(row["hidden"],dtype=torch.float32))
+                torch.testing.assert_close(got,torch.tensor(row["log_probabilities"]),atol=1e-4,rtol=1e-4)
+        adapter_metadata = {
+            "adapter_status": STATUS,
+            "adapter_sha256": hashlib.sha256(args.adapter_json.read_bytes()).hexdigest(),
+            "dictionary_sha256": adapter["provenance"]["dictionary_sha256"],
+            "phone_inventory_json": json.dumps(adapter["phones"],ensure_ascii=False,separators=(",",":")),
+            "class_count": str(classes),
+            "blank_id":"0",
+            "representation":"w23_hidden_frame_adapter",
+            "human_error_labels":"false",
+            "production_enabled":"false"
+        }
+    else:
+        wrapper = BatchOne(encoder).eval()
     probes = []
     pcm_by_prompt = {}
     manifest = json.loads(args.manifest.read_text())
@@ -100,7 +156,7 @@ def main():
         for name, features in probes:
             ref = wrapper(features).detach().cpu().numpy()
             result = traced(features).detach().cpu().numpy()
-            if ref.shape != result.shape or ref.shape[0] != 1 or ref.shape[-1] != 37:
+            if ref.shape != result.shape or ref.shape[0] != 1 or ref.shape[-1] != classes:
                 raise ValueError(f"Trace shape mismatch: {name}")
             np.testing.assert_allclose(result, ref, atol=1e-4, rtol=1e-4)
             expected.append(ref)
@@ -135,7 +191,9 @@ def main():
     package.user_defined_metadata.update({"model_revision":REVISION, "cat_revision":CAT_REVISION,
         "weights_sha256":WEIGHTS_SHA, "frontend":"raw_fbank_research_only",
         "tokenizer_verified":"false", "learner_grade":"disabled"})
-    package.save(str(args.output))
+    if adapter_metadata:
+        package.short_description = "Development-only W23 phone adapter; NOT a calibrated pronunciation grader."
+        package.user_defined_metadata.update(adapter_metadata)
     rows = []
     for (name, features), ref in zip(probes, expected):
         times = []
@@ -151,7 +209,11 @@ def main():
         rows.append({"input":name,"frames":features.shape[1],"output_frames":result.shape[1],
                      "max_abs_delta":float(delta.max()),"mean_abs_delta":float(delta.mean()),
                      "inference_ms":times})
-    print(json.dumps({"status":"COREML_UNLABELLED_NUMERICAL_PARITY_PASS",
+    # Persist only after the actual converted candidate passes parity.
+    package.save(str(args.output))
+    print(json.dumps({"status":"COREML_W23_ADAPTER_NUMERICAL_PARITY_PASS" if adapter_metadata else "COREML_UNLABELLED_NUMERICAL_PARITY_PASS",
+                      "adapter_sha256": adapter_metadata["adapter_sha256"] if adapter_metadata else None,
+                      "classes":classes,
                       "revision":REVISION,"conversion_ms":round(conversion_ms,2),
                       "package_bytes":sum(f.stat().st_size for f in args.output.rglob("*") if f.is_file()),
                       "runtime":"macOS CPU only","probes":rows,
