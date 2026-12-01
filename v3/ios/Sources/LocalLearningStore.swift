@@ -297,7 +297,7 @@ struct LocalProgressBackup: Identifiable {
             }
         case .lesson(let id):
             return course.first(where: { $0.id == id }).map { .core($0) }
-        case .soundLab, .scenarios:
+        case .soundLab, .scenarios, .adaptiveJourney:
             return nil
         }
     }

@@ -58,6 +58,8 @@ struct PracticeDestinationScreen: View {
             SoundStudioScreen()
         case .scenarios:
             TouristUnitsScreen()
+        case .adaptiveJourney(let afterNodeID):
+            NativeAdaptiveJourneyScreen(afterNodeID: afterNodeID)
         }
     }
 }
@@ -138,7 +140,7 @@ struct HomeScreen: View {
                                 Text(step.title).font(.title2.weight(.semibold))
                                 Text(step.stage).foregroundStyle(.secondary)
                                 Button {
-                                    navigation.openPractice(.guided(step.id))
+                                    navigation.openPractice(.adaptiveJourney(afterNodeID: nil))
                                 } label: {
                                     Label("Continue in Practice", systemImage: "arrow.right")
                                         .frame(maxWidth: .infinity)
@@ -148,7 +150,7 @@ struct HomeScreen: View {
                                 Text(lesson.title).font(.title2.weight(.semibold))
                                 Text("Your next original course lesson").foregroundStyle(.secondary)
                                 Button {
-                                    navigation.openPractice(.lesson(lesson.id))
+                                    navigation.openPractice(.adaptiveJourney(afterNodeID: nil))
                                 } label: {
                                     Label("Continue in Practice", systemImage: "arrow.right")
                                         .frame(maxWidth: .infinity)
@@ -156,8 +158,18 @@ struct HomeScreen: View {
                                 .buttonStyle(.borderedProminent)
                             }
                         } else {
-                            Text("Open Practice to begin a lesson.")
-                                .foregroundStyle(.secondary)
+                            if learner.unifiedJourney != nil {
+                                Button {
+                                    navigation.openPractice(.adaptiveJourney(afterNodeID: nil))
+                                } label: {
+                                    Label("Continue in Practice", systemImage: "arrow.right")
+                                        .frame(maxWidth: .infinity)
+                                }
+                                .buttonStyle(.borderedProminent)
+                            } else {
+                                Text("Open Practice to begin a lesson.")
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                     }
                     .padding(18)
@@ -503,14 +515,13 @@ struct ReviewScreen: View {
             if let error = learner.catalogError {
                 Section { Text(error).foregroundStyle(.red) }
             }
-            if let journey = learner.unifiedJourney, let core = learner.coreJourney,
-               let pending = journey.nextUnpractised(
-                guided: learner.guidedFoundations, core: core,
-                records: learner.profile.records) {
+            if let journey = learner.unifiedJourney, let core = learner.coreJourney {
+                let pending = journey.nextUnpractised(
+                    guided: learner.guidedFoundations, core: core, records: learner.profile.records)
                 Section("Continue Journey 1") {
-                    NavigationLink(value: pending.route) {
+                    NavigationLink(value: PracticeRoute.adaptiveJourney(afterNodeID: nil)) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(pending.title).font(.headline)
+                            Text(pending?.title ?? "Reinforce your learning").font(.headline)
                             Text("\(learner.unifiedJourneyStepsCompleted) of \(learner.unifiedJourneyStepsTotal) activities practised")
                                 .font(.caption).foregroundStyle(.secondary)
                         }

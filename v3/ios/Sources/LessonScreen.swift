@@ -134,9 +134,9 @@ struct LessonScreen: View {
                     .buttonStyle(.bordered)
                 }
                 if dueItemIDs == nil,
-                   let following = learner.unifiedJourney?.next(after: .lesson(lesson.id)) {
-                    NavigationLink(value: following.route) {
-                        Label("Next: \(following.title)", systemImage: "arrow.right")
+                   learner.unifiedJourney?.node(for: .lesson(lesson.id)) != nil {
+                    NavigationLink(value: PracticeRoute.adaptiveJourney(afterNodeID: "l:" + lesson.id)) {
+                        Label("Continue", systemImage: "arrow.right")
                     }
                     .buttonStyle(.bordered)
                 } else if dueItemIDs == nil,

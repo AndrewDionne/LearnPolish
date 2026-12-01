@@ -26,7 +26,7 @@ struct NativeUnifiedJourneyOverviewScreen: View {
                             guided: learner.guidedFoundations, core: core,
                             records: learner.profile.records) {
                             Button {
-                                navigation.openPractice(next.route)
+                                navigation.openPractice(.adaptiveJourney(afterNodeID: nil))
                             } label: {
                                 Label("Continue: \(next.title)", systemImage: "arrow.right")
                                     .frame(maxWidth: .infinity, alignment: .leading)

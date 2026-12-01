@@ -35,9 +35,9 @@ struct NativeDialoguePracticeScreen: View {
                     selectedAnswer = nil
                 }
                 .buttonStyle(.borderedProminent)
-                if let following = learner.unifiedJourney?.next(after: .lesson(lesson.id)) {
-                    NavigationLink(value: following.route) {
-                        Label("Next: \(following.title)", systemImage: "arrow.right")
+                if learner.unifiedJourney?.node(for: .lesson(lesson.id)) != nil {
+                    NavigationLink(value: PracticeRoute.adaptiveJourney(afterNodeID: "l:" + lesson.id)) {
+                        Label("Continue", systemImage: "arrow.right")
                     }
                     .buttonStyle(.bordered)
                 }

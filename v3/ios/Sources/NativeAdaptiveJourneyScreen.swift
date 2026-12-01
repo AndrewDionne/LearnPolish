@@ -1,0 +1,162 @@
+import SwiftUI
+
+/// A short formative insertion on the ordinary Continue path. The original
+/// activity remains the next destination; answering or skipping review does
+/// not change its saved source cursor, or require repeating a prior lesson.
+struct NativeAdaptiveJourneyScreen: View {
+    let afterNodeID: String?
+    @EnvironmentObject private var learner: LocalLearningStore
+    @EnvironmentObject private var navigation: LearningNavigation
+    @StateObject private var audio = NativeAudio()
+    @State private var cards: [NativeFocusedAssessmentCard]?
+    @State private var index = 0
+    @State private var selected: String?
+    @State private var heard = false
+    @State private var playbackToken = UUID()
+
+    private var current: NativeFocusedAssessmentCard? {
+        guard let cards, cards.indices.contains(index) else { return nil }
+        return cards[index]
+    }
+
+    private var next: NativeUnifiedJourneyNode? {
+        guard let journey = learner.unifiedJourney, let core = learner.coreJourney else { return nil }
+        if let afterNodeID, let prior = journey.nodes.first(where: { $0.id == afterNodeID }) {
+            return journey.next(after: prior.route)
+        }
+        return journey.nextUnpractised(guided: learner.guidedFoundations,
+                                       core: core, records: learner.profile.records)
+    }
+
+    var body: some View {
+        VStack(spacing: 16) {
+            if let card = current {
+                HStack {
+                    Label("Practice", systemImage: card.kind.symbol)
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Text("\(index + 1) / \(cards?.count ?? 0)")
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text(card.kind.instruction).font(.headline)
+                        if let prompt = card.prompt {
+                            Text(prompt).font(.largeTitle.weight(.semibold))
+                        }
+                        if card.kind == .listening {
+                            Button {
+                                let token = playbackToken
+                                audio.playReference(card.item, rate: 1) { success in
+                                    guard token == playbackToken, current?.id == card.id else { return }
+                                    if success { heard = true }
+                                }
+                            } label: {
+                                Label("Hear Polish", systemImage: "play.circle.fill")
+                            }
+                            .buttonStyle(.borderedProminent)
+                        }
+                        ForEach(card.options, id: \.self) { option in
+                            Button { submit(option, card: card) } label: {
+                                HStack {
+                                    Text(option).multilineTextAlignment(.leading)
+                                    Spacer()
+                                    if selected != nil && option == card.correctOption {
+                                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                                    } else if selected == option {
+                                        Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(selected != nil || (card.kind == .listening && !heard))
+                        }
+                        if let selected {
+                            Label(selected == card.correctOption ? "Correct" : "We'll practise this again",
+                                  systemImage: selected == card.correctOption ? "checkmark.circle" : "arrow.clockwise")
+                            Text(card.item.polish).font(.title2.weight(.semibold))
+                            Text(card.item.english).foregroundStyle(.secondary)
+                            if let guide = card.item.pronunciation, !guide.isEmpty {
+                                Text(guide).font(.caption).foregroundStyle(.secondary)
+                            }
+                            if card.kind != .listening, card.item.audio != nil {
+                                Button {
+                                    audio.playReference(card.item, rate: 1)
+                                } label: {
+                                    Label("Hear Polish", systemImage: "play.circle")
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                        }
+                        if let message = audio.message {
+                            Text(message).font(.footnote).foregroundStyle(.secondary)
+                        }
+                        if let error = learner.saveError {
+                            Text(error).font(.footnote).foregroundStyle(.red)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical)
+                }
+                HStack {
+                    Spacer()
+                    Button(selected == nil ? "Skip" : "Continue") { advance() }
+                        .buttonStyle(.borderedProminent)
+                }
+            } else if cards == nil {
+                ProgressView()
+            } else if let next {
+                Button("Continue: " + next.title) { continueJourney() }
+                    .buttonStyle(.borderedProminent)
+            } else {
+                ContentUnavailableView("Up to date", systemImage: "checkmark.circle",
+                    description: Text("Return to your journey whenever you're ready."))
+            }
+        }
+        .padding(.horizontal)
+        .navigationTitle("Journey 1")
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            guard cards == nil else { return }
+            if let journey = learner.unifiedJourney, let core = learner.coreJourney {
+                let ids = NativeAdaptiveJourneyPlan.allowedIDs(journey: journey,
+                    guided: learner.guidedFoundations, core: core, records: learner.profile.records)
+                cards = NativeAdaptiveJourneyPlan.snapshot(lessons: learner.lessons,
+                    records: learner.profile.records, events: learner.profile.practiceJournal?.events ?? [],
+                    allowedIDs: ids, now: Date()).map {
+                        NativeFocusedAssessmentCard(item: $0.item, kind: $0.kind, options: $0.options.shuffled())
+                    }
+            } else { cards = [] }
+            if cards?.isEmpty == true { continueJourney() }
+        }
+        .onDisappear {
+            playbackToken = UUID()
+            audio.discard()
+        }
+    }
+
+    private func submit(_ option: String, card: NativeFocusedAssessmentCard) {
+        guard selected == nil, current?.id == card.id, card.options.contains(option),
+              let correct = card.correctOption, let evidence = card.kind.evidence,
+              card.kind != .listening || heard else { return }
+        NativePracticeSubmission.commit(store: learner, item: card.item, mode: card.kind.mode,
+            understood: option == correct, evidence: evidence) {
+                selected = option
+            }
+    }
+
+    private func advance() {
+        playbackToken = UUID()
+        audio.discard()
+        selected = nil
+        heard = false
+        index += 1
+        if current == nil { continueJourney() }
+    }
+
+    private func continueJourney() {
+        guard let next else { return }
+        navigation.openPractice(next.route)
+    }
+}

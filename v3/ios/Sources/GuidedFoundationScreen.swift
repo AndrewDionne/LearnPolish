@@ -83,9 +83,9 @@ struct GuidedPracticeScreen: View {
                 ContentUnavailableView(
                     "End of activity", systemImage: "checkmark.circle",
                     description: Text("\(learner.guidedPractisedCount(step)) of \(step.items.count) original phrases practised. Unanswered recall checks remain available."))
-                if let following {
-                    NavigationLink(value: following.route) {
-                        Label("Next: \(following.title)", systemImage: "arrow.right")
+                if learner.unifiedJourney?.node(for: .guided(step.id)) != nil {
+                    NavigationLink(value: PracticeRoute.adaptiveJourney(afterNodeID: "g:" + step.id)) {
+                        Label("Continue", systemImage: "arrow.right")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)

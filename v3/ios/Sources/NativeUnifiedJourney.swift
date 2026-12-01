@@ -15,7 +15,7 @@ struct NativeUnifiedJourneyNode: Identifiable {
         switch route {
         case .guided(let id): return "g:" + id
         case .lesson(let id): return "l:" + id
-        case .soundLab, .scenarios: return "optional"
+        case .soundLab, .scenarios, .adaptiveJourney: return "optional"
         }
     }
 }
@@ -203,7 +203,7 @@ struct NativeUnifiedJourney {
             }.count
             return NativeUnifiedJourneyProgress(
                 practised: scored, required: lesson.items.count)
-        case .soundLab, .scenarios:
+        case .soundLab, .scenarios, .adaptiveJourney:
             return NativeUnifiedJourneyProgress(practised: 0, required: 0)
         }
     }
