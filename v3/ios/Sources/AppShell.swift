@@ -109,38 +109,23 @@ struct HomeScreen: View {
                     .font(.largeTitle.bold())
                 Text("Your learning today")
                     .foregroundStyle(.secondary)
-                #if DEBUG
-                NavigationLink {
-                    NativeAudioChannelProbeScreen()
-                } label: {
-                    Label("Audio check · test headphones", systemImage: "headphones")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .buttonStyle(.bordered)
-                .accessibilityIdentifier("debug.audio.channel-check")
-                NavigationLink {
-                    NativePronunciationTimingScreen()
-                } label: {
-                    Label("Pronunciation timing · developer", systemImage: "timer")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .buttonStyle(.bordered)
-                .accessibilityIdentifier("debug.pronunciation.timing")
-                NavigationLink {
-                    NativeAcousticDeviceBenchmarkScreen()
-                } label: {
-                    Label("Acoustic runtime · developer", systemImage: "waveform.path")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .buttonStyle(.bordered)
-                .accessibilityIdentifier("debug.acoustic.runtime")
-                #endif
+
 
                 if let message = learner.catalogError {
                     ContentUnavailableView("Lessons unavailable",
                                            systemImage: "exclamationmark.triangle",
                                            description: Text(message))
                 } else {
+                    if learner.learningExpeditionMap != nil {
+                        NativeMazowieckieExpeditionView(compact:true)
+                    } else {
+                        Button {
+                            navigation.openPractice(.adaptiveJourney(afterNodeID:nil))
+                        } label: {
+                            Label("Continue your journey",systemImage:"arrow.right")
+                                .frame(maxWidth:.infinity)
+                        }.buttonStyle(.borderedProminent)
+                    }
                     HStack(spacing: 12) {
                         homeMetric("\(NativeHomeSnapshot.todayXP(learner: learner))",
                                    "Today's XP", icon: "star")
@@ -154,78 +139,6 @@ struct HomeScreen: View {
                         homeMetric("\(learner.activeGuidedSteps.count + learner.activePracticeLessons.count)",
                                    "Open sets", icon: "bookmark")
                     }
-
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Continue your journey").font(.headline)
-                        let stops = learner.expeditionStops
-                        if !stops.isEmpty {
-                            let next = stops.first { !$0.complete }
-                            HStack(alignment:.center,spacing:10) {
-                                Image(systemName:next == nil ? "checkmark.seal.fill" : "location.circle.fill")
-                                    .font(.title2)
-                                    .foregroundStyle(Color(red:0.20,green:0.49,blue:0.36))
-                                VStack(alignment:.leading,spacing:3) {
-                                    Text(next.map { "Travelling to " + $0.destination.name } ?? "Mazowieckie explored")
-                                        .font(.subheadline.weight(.semibold))
-                                    Text("\(stops.filter(\.complete).count) of \(stops.count) destinations reached")
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Button { navigation.tab = .expedition } label: {
-                                    Image(systemName:"map").frame(width:44,height:44)
-                                }
-                                .buttonStyle(.bordered)
-                                .accessibilityLabel("Open learning expedition map")
-                            }
-                        }
-                        if learner.unifiedJourneyStepsTotal > 0 {
-                            ProgressView(value: Double(learner.adaptiveJourneyCoveredCount),
-                                         total: Double(learner.unifiedJourneyStepsTotal))
-                            Text("\(learner.adaptiveJourneyCoveredCount) of \(learner.unifiedJourneyStepsTotal) Journey 1 activities covered")
-                                .font(.footnote).foregroundStyle(.secondary)
-                        }
-                        if let route = learner.homeLearningRoute {
-                            switch route {
-                            case .guided(let step):
-                                Text(step.title).font(.title2.weight(.semibold))
-                                Text(step.stage).foregroundStyle(.secondary)
-                                Button {
-                                    navigation.openPractice(.adaptiveJourney(afterNodeID: nil))
-                                } label: {
-                                    Label("Continue in Practice", systemImage: "arrow.right")
-                                        .frame(maxWidth: .infinity)
-                                }
-                                .buttonStyle(.borderedProminent)
-                            case .core(let lesson):
-                                Text(lesson.title).font(.title2.weight(.semibold))
-                                Text("Your next original course lesson").foregroundStyle(.secondary)
-                                Button {
-                                    navigation.openPractice(.adaptiveJourney(afterNodeID: nil))
-                                } label: {
-                                    Label("Continue in Practice", systemImage: "arrow.right")
-                                        .frame(maxWidth: .infinity)
-                                }
-                                .buttonStyle(.borderedProminent)
-                            }
-                        } else {
-                            if learner.unifiedJourney != nil {
-                                Button {
-                                    navigation.openPractice(.adaptiveJourney(afterNodeID: nil))
-                                } label: {
-                                    Label("Continue in Practice", systemImage: "arrow.right")
-                                        .frame(maxWidth: .infinity)
-                                }
-                                .buttonStyle(.borderedProminent)
-                            } else {
-                                Text("Open Practice to begin a lesson.")
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                    .padding(18)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.quaternary.opacity(0.4),
-                                in: RoundedRectangle(cornerRadius: 18))
 
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
@@ -266,6 +179,32 @@ struct HomeScreen: View {
                                 in: RoundedRectangle(cornerRadius: 16))
 
                 }
+                #if DEBUG
+                NavigationLink {
+                    NativeAudioChannelProbeScreen()
+                } label: {
+                    Label("Audio check · test headphones", systemImage: "headphones")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("debug.audio.channel-check")
+                NavigationLink {
+                    NativePronunciationTimingScreen()
+                } label: {
+                    Label("Pronunciation timing · developer", systemImage: "timer")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("debug.pronunciation.timing")
+                NavigationLink {
+                    NativeAcousticDeviceBenchmarkScreen()
+                } label: {
+                    Label("Acoustic runtime · developer", systemImage: "waveform.path")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("debug.acoustic.runtime")
+                #endif
                 if let error = learner.saveError {
                     Label(error, systemImage: "exclamationmark.triangle")
                         .font(.footnote).foregroundStyle(.red)

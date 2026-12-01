@@ -71,4 +71,17 @@ import XCTest
         XCTAssertEqual(learner.expeditionStops.map(\.id),map.destinations.map(\.nodeID))
     }
 
+    func testLocalViewportKeepsCurrentAndNextWithinVisibleWindow() {
+        let points = [NativeExpeditionMap.Point(x:480,y:900),NativeExpeditionMap.Point(x:540,y:850)]
+        let view = NativeExpeditionViewport.local(size:CGSize(width:350,height:320),
+            mapWidth:1000,mapHeight:1041.7,points:points)
+        XCTAssertGreaterThan(view.zoom,1)
+        XCTAssertLessThanOrEqual(view.zoom,4)
+        for point in points {
+            let p = view.point(point)
+            XCTAssertTrue((0...350).contains(p.x))
+            XCTAssertTrue((0...320).contains(p.y))
+        }
+    }
+
 }
