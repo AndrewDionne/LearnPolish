@@ -6,14 +6,16 @@ import SwiftUI
 struct NativeExpeditionMap: Decodable {
     struct Point: Decodable { let x: Double; let y: Double }
     struct Destination: Decodable, Identifiable {
+        let nodeID: String
         let chapterID: String
+        let milestone: Bool
         let name: String
         let longitude: Double
         let latitude: Double
         let point: Point
         let labelX: Int
         let labelY: Int
-        var id: String { chapterID }
+        var id: String { nodeID }
     }
     struct Layers: Decodable {
         struct River: Decodable { let name: String; let points: [Point] }
@@ -38,9 +40,12 @@ struct NativeExpeditionMap: Decodable {
                                    subdirectory: "generated"),
               let data = try? Data(contentsOf: url), data.count < 250_000,
               let map = try? JSONDecoder().decode(Self.self, from: data),
-              map.schemaVersion == 1, map.regionID == "mazowieckie",
+              map.schemaVersion == 2, map.regionID == "mazowieckie",
               map.width.isFinite, map.height.isFinite, map.width > 0, map.height > 0,
-              map.destinations.map(\.chapterID) == journey.chapters.map(\.id),
+              map.destinations.map(\.nodeID) == journey.nodes.map(\.id),
+              map.destinations.map(\.chapterID) == journey.chapters.flatMap({ chapter in chapter.nodes.map { _ in chapter.id } }),
+              map.destinations.map(\.milestone) == journey.chapters.flatMap({ chapter in chapter.nodes.indices.map { $0 == chapter.nodes.count-1 } }),
+              Set(map.destinations.map(\.name)).count == journey.nodes.count,
               !map.rings.isEmpty, map.rings.allSatisfy({ $0.count >= 4 && $0.count <= 10_000 }),
               (map.rings.flatMap { $0 } + map.destinations.map(\.point)).allSatisfy({
                   $0.x.isFinite && $0.y.isFinite &&
@@ -61,20 +66,20 @@ struct NativeExpeditionMap: Decodable {
 
     struct Stop: Identifiable {
         let destination: Destination
+        let node: NativeUnifiedJourneyNode
         let chapter: NativeUnifiedJourneyChapter
         let covered: Int
         var id: String { destination.id }
-        var complete: Bool { covered == chapter.nodes.count }
+        var complete: Bool { covered == 1 }
     }
 
     /// The forward prefix is authoritative. Optional later visits do not
     /// teleport the learner or artificially mark intermediate towns visited.
     func stops(journey: NativeUnifiedJourney, coveredPrefix: Int) -> [Stop] {
-        var remaining = max(0, coveredPrefix)
-        return zip(destinations,journey.chapters).map { destination, chapter in
-            let count = min(remaining, chapter.nodes.count)
-            remaining -= count
-            return Stop(destination:destination,chapter:chapter,covered:count)
+        let chapters = journey.chapters.flatMap { chapter in chapter.nodes.map { _ in chapter } }
+        return zip(destinations,journey.nodes).enumerated().map { index,pair in
+            Stop(destination:pair.0,node:pair.1,chapter:chapters[index],
+                covered:index < max(0,coveredPrefix) ? 1 : 0)
         }
     }
 }
@@ -123,8 +128,8 @@ struct NativeMazowieckieExpeditionView: View {
     @State private var pan: CGSize = .zero
     @GestureState private var translation: CGSize = .zero
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private let visited = Color(red:0.20,green:0.49,blue:0.36)
-    private let current = Color(red:0.68,green:0.46,blue:0.12)
+    private let visited = Color(red:0.12,green:0.38,blue:0.77)
+    private let current = Color(red:0.94,green:0.68,blue:0.15)
 
     var body: some View {
         if let map = learner.learningExpeditionMap {
@@ -196,7 +201,7 @@ struct NativeMazowieckieExpeditionView: View {
                                 if !done, next?.id == destination.id, destination.covered > 0 {
                                     let start = screen(stops[index-1].destination.point,origin:origin,scale:scale)
                                     let finish = screen(destination.destination.point,origin:origin,scale:scale)
-                                    let fraction = CGFloat(destination.covered)/CGFloat(max(1,destination.chapter.nodes.count))
+                                    let fraction = CGFloat(destination.covered)/CGFloat(max(1,1))
                                     var partial = Path()
                                     partial.move(to:start)
                                     partial.addLine(to:CGPoint(x:start.x+(finish.x-start.x)*fraction,
@@ -229,7 +234,7 @@ struct NativeMazowieckieExpeditionView: View {
                             }
                             .buttonStyle(.plain)
                             .position(point)
-                            .accessibilityLabel(stop.destination.name + ", " + stop.chapter.title)
+                            .accessibilityLabel(stop.destination.name + ", " + stop.node.title)
                             .accessibilityValue(stop.complete ? "Visited" : isCurrent ? "Current destination" : "Ahead")
                             Text(stop.destination.name).font(.system(size:10,weight:.semibold))
                                 .foregroundStyle(Color(red:0.18,green:0.23,blue:0.19))
@@ -272,10 +277,10 @@ struct NativeMazowieckieExpeditionView: View {
                 if let selected {
                     VStack(alignment:.leading,spacing:8) {
                         Text(selected.destination.name).font(.headline)
-                        Text(selected.chapter.title).font(.subheadline)
-                        ProgressView(value:Double(selected.covered),total:Double(max(1,selected.chapter.nodes.count)))
+                        Text(selected.node.title).font(.subheadline)
+                        ProgressView(value:Double(selected.covered),total:Double(max(1,1)))
                             .tint(visited)
-                        Text("\(selected.covered) of \(selected.chapter.nodes.count) activities covered")
+                        Text("\(selected.covered) of \(1) activities covered")
                             .font(.caption).foregroundStyle(.secondary)
                         if next?.id == selected.id {
                             Button { navigation.openPractice(.adaptiveJourney(afterNodeID:nil)) } label: {
@@ -335,10 +340,10 @@ struct NativeMazowieckieExpeditionView: View {
                                         .foregroundStyle(stop.complete ? visited : next?.id == stop.id ? current : Color.secondary)
                                     VStack(alignment:.leading,spacing:2) {
                                         Text(stop.destination.name).font(.subheadline.weight(.semibold))
-                                        Text(stop.chapter.title).font(.caption).foregroundStyle(.secondary)
+                                        Text(stop.node.title).font(.caption).foregroundStyle(.secondary)
                                     }
                                     Spacer()
-                                    Text("\(stop.covered)/\(stop.chapter.nodes.count)")
+                                    Text("\(stop.covered)/\(1)")
                                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                                 }.frame(minHeight:44)
                             }.buttonStyle(.plain)

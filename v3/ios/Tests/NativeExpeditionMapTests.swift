@@ -9,15 +9,16 @@ import XCTest
         let journey = try XCTUnwrap(learner.unifiedJourney)
         let map = try XCTUnwrap(NativeExpeditionMap.load(journey:journey))
         let initial = map.stops(journey:journey,coveredPrefix:0)
-        XCTAssertEqual(initial.count,8)
+        XCTAssertEqual(initial.count,35)
         XCTAssertTrue(initial.allSatisfy { !$0.complete })
-        XCTAssertEqual(initial.first?.destination.name,"Warszawa")
-        let first = try XCTUnwrap(journey.chapters.first)
-        let halfway = map.stops(journey:journey,coveredPrefix:first.nodes.count+1)
-        XCTAssertTrue(halfway[0].complete)
-        XCTAssertEqual(halfway[1].covered,1)
-        XCTAssertFalse(halfway[1].complete)
-        XCTAssertTrue(halfway.dropFirst(2).allSatisfy { $0.covered == 0 })
+        XCTAssertEqual(initial.first?.destination.name,"Szydłowiec")
+        XCTAssertEqual(initial.map(\.id),journey.nodes.map(\.id))
+        XCTAssertEqual(initial.filter { $0.destination.milestone }.count,8)
+        XCTAssertEqual(initial.filter { $0.destination.milestone }.map(\.id),
+            journey.chapters.compactMap { $0.nodes.last?.id })
+        let halfway = map.stops(journey:journey,coveredPrefix:4)
+        XCTAssertTrue(halfway.prefix(4).allSatisfy(\.complete))
+        XCTAssertTrue(halfway.dropFirst(4).allSatisfy { !$0.complete })
         XCTAssertTrue(map.stops(journey:journey,coveredPrefix:journey.nodes.count).allSatisfy(\.complete))
     }
     func testViewportFitsAndClampsMapPanning() {
@@ -63,11 +64,11 @@ import XCTest
         defer { try? FileManager.default.removeItem(at:dir) }
         let learner = LocalLearningStore(storageURL:dir.appendingPathComponent("learner.json"))
         let map = try XCTUnwrap(learner.learningExpeditionMap)
-        XCTAssertEqual(learner.expeditionStops.count,8)
+        XCTAssertEqual(learner.expeditionStops.count,35)
         XCTAssertEqual(learner.expeditionStops.filter(\.complete).count,0)
         XCTAssertEqual(learner.expeditionStops.reduce(0) { $0 + $1.covered },learner.adaptiveJourneyCoveredCount)
         XCTAssertEqual(learner.expedition.totalXP,0)
-        XCTAssertEqual(learner.expeditionStops.map(\.id),map.destinations.map(\.chapterID))
+        XCTAssertEqual(learner.expeditionStops.map(\.id),map.destinations.map(\.nodeID))
     }
 
 }

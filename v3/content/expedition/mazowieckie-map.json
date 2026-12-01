@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "regionID": "mazowieckie",
   "name": "Mazowieckie",
   "width": 1000,
@@ -3260,7 +3260,176 @@
   ],
   "destinations": [
     {
+      "nodeID": "g:simple-replies",
       "chapterID": "first-words",
+      "name": "Szydłowiec",
+      "longitude": 20.86,
+      "latitude": 51.23,
+      "point": {
+        "x": 413.7,
+        "y": 950.1
+      },
+      "milestone": false,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "g:politeness",
+      "chapterID": "first-words",
+      "name": "Skaryszew",
+      "longitude": 21.25,
+      "latitude": 51.31,
+      "point": {
+        "x": 514.5,
+        "y": 916.4
+      },
+      "milestone": false,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "g:greetings",
+      "chapterID": "first-words",
+      "name": "Radom",
+      "longitude": 21.15,
+      "latitude": 51.4,
+      "point": {
+        "x": 488.7,
+        "y": 878.4
+      },
+      "milestone": true,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "l:contrast_l_lstroked",
+      "chapterID": "polish-sounds",
+      "name": "Iłża",
+      "longitude": 21.24,
+      "latitude": 51.16,
+      "point": {
+        "x": 511.9,
+        "y": 979.7
+      },
+      "milestone": false,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "l:contrast_c_cz_cie",
+      "chapterID": "polish-sounds",
+      "name": "Lipsko",
+      "longitude": 21.65,
+      "latitude": 51.16,
+      "point": {
+        "x": 617.9,
+        "y": 979.7
+      },
+      "milestone": false,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "l:contrast_s_sz_sie",
+      "chapterID": "polish-sounds",
+      "name": "Zwoleń",
+      "longitude": 21.59,
+      "latitude": 51.36,
+      "point": {
+        "x": 602.4,
+        "y": 895.3
+      },
+      "milestone": false,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "l:contrast_z_zh_zi",
+      "chapterID": "polish-sounds",
+      "name": "Pionki",
+      "longitude": 21.45,
+      "latitude": 51.48,
+      "point": {
+        "x": 566.2,
+        "y": 844.6
+      },
+      "milestone": false,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "l:contrast_krzy_przy",
+      "chapterID": "polish-sounds",
+      "name": "Kozienice",
+      "longitude": 21.55,
+      "latitude": 51.58,
+      "point": {
+        "x": 592.1,
+        "y": 802.4
+      },
+      "milestone": true,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "g:street-words",
+      "chapterID": "basic-vocabulary",
+      "name": "Warka",
+      "longitude": 21.19,
+      "latitude": 51.78,
+      "point": {
+        "x": 499,
+        "y": 718
+      },
+      "milestone": false,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "g:transport-words",
+      "chapterID": "basic-vocabulary",
+      "name": "Grójec",
+      "longitude": 20.87,
+      "latitude": 51.86,
+      "point": {
+        "x": 416.3,
+        "y": 684.2
+      },
+      "milestone": false,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "g:everyday-replies",
+      "chapterID": "basic-vocabulary",
+      "name": "Góra Kalwaria",
+      "longitude": 21.21,
+      "latitude": 51.98,
+      "point": {
+        "x": 504.2,
+        "y": 633.6
+      },
+      "milestone": false,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "l:Conversation_1",
+      "chapterID": "basic-vocabulary",
+      "name": "Piaseczno",
+      "longitude": 21.02,
+      "latitude": 52.08,
+      "point": {
+        "x": 455.1,
+        "y": 591.3
+      },
+      "milestone": false,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "l:numbers_1-20",
+      "chapterID": "basic-vocabulary",
       "name": "Warszawa",
       "longitude": 21.01,
       "latitude": 52.23,
@@ -3268,11 +3437,41 @@
         "x": 452.5,
         "y": 528
       },
+      "milestone": true,
       "labelX": 1,
       "labelY": -1
     },
     {
-      "chapterID": "polish-sounds",
+      "nodeID": "g:grammar:requests",
+      "chapterID": "first-sentences",
+      "name": "Pruszków",
+      "longitude": 20.8,
+      "latitude": 52.17,
+      "point": {
+        "x": 398.2,
+        "y": 553.4
+      },
+      "milestone": false,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "g:grammar:where",
+      "chapterID": "first-sentences",
+      "name": "Grodzisk Mazowiecki",
+      "longitude": 20.63,
+      "latitude": 52.1,
+      "point": {
+        "x": 354.3,
+        "y": 582.9
+      },
+      "milestone": false,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "g:grammar:permission",
+      "chapterID": "first-sentences",
       "name": "Żyrardów",
       "longitude": 20.44,
       "latitude": 52.06,
@@ -3280,11 +3479,41 @@
         "x": 305.2,
         "y": 599.8
       },
-      "labelX": -1,
-      "labelY": 1
+      "milestone": false,
+      "labelX": 1,
+      "labelY": -1
     },
     {
-      "chapterID": "basic-vocabulary",
+      "nodeID": "g:grammar:prices",
+      "chapterID": "first-sentences",
+      "name": "Mszczonów",
+      "longitude": 20.52,
+      "latitude": 51.97,
+      "point": {
+        "x": 325.9,
+        "y": 637.8
+      },
+      "milestone": false,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "g:grammar:yes-no-questions",
+      "chapterID": "first-sentences",
+      "name": "Błonie",
+      "longitude": 20.62,
+      "latitude": 52.2,
+      "point": {
+        "x": 351.7,
+        "y": 540.7
+      },
+      "milestone": false,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "g:grammar:negative",
+      "chapterID": "first-sentences",
       "name": "Sochaczew",
       "longitude": 20.24,
       "latitude": 52.23,
@@ -3292,22 +3521,68 @@
         "x": 253.5,
         "y": 528
       },
-      "labelX": -1,
+      "milestone": false,
+      "labelX": 1,
       "labelY": -1
     },
     {
+      "nodeID": "g:grammar:one-two",
       "chapterID": "first-sentences",
       "name": "Płock",
       "longitude": 19.7,
       "latitude": 52.55,
       "point": {
         "x": 113.9,
-        "y": 393
+        "y": 392.9
       },
+      "milestone": true,
       "labelX": 1,
       "labelY": -1
     },
     {
+      "nodeID": "l:Basic_01R",
+      "chapterID": "put-it-together",
+      "name": "Sierpc",
+      "longitude": 19.67,
+      "latitude": 52.86,
+      "point": {
+        "x": 106.2,
+        "y": 262.1
+      },
+      "milestone": false,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "g:food-requests",
+      "chapterID": "put-it-together",
+      "name": "Raciąż",
+      "longitude": 20.12,
+      "latitude": 52.78,
+      "point": {
+        "x": 222.5,
+        "y": 295.9
+      },
+      "milestone": false,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "g:shopping-questions",
+      "chapterID": "put-it-together",
+      "name": "Płońsk",
+      "longitude": 20.38,
+      "latitude": 52.62,
+      "point": {
+        "x": 289.7,
+        "y": 363.4
+      },
+      "milestone": false,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "g:location-questions",
       "chapterID": "put-it-together",
       "name": "Ciechanów",
       "longitude": 20.62,
@@ -3316,10 +3591,54 @@
         "x": 351.7,
         "y": 253.7
       },
-      "labelX": -1,
+      "milestone": true,
+      "labelX": 1,
       "labelY": -1
     },
     {
+      "nodeID": "l:Numbers_20-100",
+      "chapterID": "everyday-one",
+      "name": "Mława",
+      "longitude": 20.38,
+      "latitude": 53.11,
+      "point": {
+        "x": 289.7,
+        "y": 156.6
+      },
+      "milestone": false,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "l:Road_Terminology",
+      "chapterID": "everyday-one",
+      "name": "Przasnysz",
+      "longitude": 20.88,
+      "latitude": 53.02,
+      "point": {
+        "x": 418.9,
+        "y": 194.6
+      },
+      "milestone": false,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "l:Conversation_-_shopping",
+      "chapterID": "everyday-one",
+      "name": "Maków Mazowiecki",
+      "longitude": 21.1,
+      "latitude": 52.86,
+      "point": {
+        "x": 475.8,
+        "y": 262.1
+      },
+      "milestone": false,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "l:Conversation_-_restaurant",
       "chapterID": "everyday-one",
       "name": "Ostrołęka",
       "longitude": 21.58,
@@ -3328,11 +3647,97 @@
         "x": 599.8,
         "y": 169.2
       },
+      "milestone": true,
       "labelX": 1,
       "labelY": -1
     },
     {
+      "nodeID": "l:Food_and_Dinning",
       "chapterID": "everyday-two",
+      "name": "Różan",
+      "longitude": 21.4,
+      "latitude": 52.89,
+      "point": {
+        "x": 553.3,
+        "y": 249.4
+      },
+      "milestone": false,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "l:Getting_Around_1",
+      "chapterID": "everyday-two",
+      "name": "Wyszków",
+      "longitude": 21.46,
+      "latitude": 52.59,
+      "point": {
+        "x": 568.8,
+        "y": 376.1
+      },
+      "milestone": false,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "l:Transit_1",
+      "chapterID": "everyday-two",
+      "name": "Łochów",
+      "longitude": 21.68,
+      "latitude": 52.53,
+      "point": {
+        "x": 625.7,
+        "y": 401.4
+      },
+      "milestone": false,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "l:Emergencies_and_Health",
+      "chapterID": "everyday-two",
+      "name": "Węgrów",
+      "longitude": 22.02,
+      "latitude": 52.4,
+      "point": {
+        "x": 713.5,
+        "y": 456.3
+      },
+      "milestone": true,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "l:On_the_tram_talking_to_another_passenger",
+      "chapterID": "real-conversations",
+      "name": "Sokołów Podlaski",
+      "longitude": 22.25,
+      "latitude": 52.41,
+      "point": {
+        "x": 773,
+        "y": 452
+      },
+      "milestone": false,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "l:Asking_the_tram_driver_for_directions",
+      "chapterID": "real-conversations",
+      "name": "Mordy",
+      "longitude": 22.52,
+      "latitude": 52.21,
+      "point": {
+        "x": 842.8,
+        "y": 536.5
+      },
+      "milestone": false,
+      "labelX": 1,
+      "labelY": -1
+    },
+    {
+      "nodeID": "l:Museum_buying_tickets_and_basic_info",
+      "chapterID": "real-conversations",
       "name": "Siedlce",
       "longitude": 22.29,
       "latitude": 52.17,
@@ -3340,456 +3745,9 @@
         "x": 783.3,
         "y": 553.4
       },
-      "labelX": -1,
-      "labelY": 1
-    },
-    {
-      "chapterID": "real-conversations",
-      "name": "Radom",
-      "longitude": 21.15,
-      "latitude": 51.4,
-      "point": {
-        "x": 488.7,
-        "y": 878.4
-      },
+      "milestone": true,
       "labelX": 1,
-      "labelY": 1
+      "labelY": -1
     }
-  ],
-  "layers": {
-    "source": "Natural Earth, public domain; ne_50m_rivers_lake_centerlines, ne_10m_lakes_europe, ne_50m_populated_places_simple",
-    "rivers": [
-      {
-        "name": "Vistula",
-        "points": [
-          {
-            "x": -83.3,
-            "y": 1498.1
-          },
-          {
-            "x": -49.4,
-            "y": 1489.5
-          },
-          {
-            "x": -30.5,
-            "y": 1475
-          },
-          {
-            "x": -15.3,
-            "y": 1451.8
-          },
-          {
-            "x": 23,
-            "y": 1450.1
-          },
-          {
-            "x": 84.5,
-            "y": 1469.7
-          },
-          {
-            "x": 153.1,
-            "y": 1466.8
-          },
-          {
-            "x": 266.6,
-            "y": 1428.7
-          },
-          {
-            "x": 326.4,
-            "y": 1411.4
-          },
-          {
-            "x": 358.2,
-            "y": 1390.2
-          },
-          {
-            "x": 382.1,
-            "y": 1359.2
-          },
-          {
-            "x": 419.7,
-            "y": 1339.7
-          },
-          {
-            "x": 471.1,
-            "y": 1331.6
-          },
-          {
-            "x": 524.7,
-            "y": 1306.6
-          },
-          {
-            "x": 580.5,
-            "y": 1264.7
-          },
-          {
-            "x": 623.1,
-            "y": 1222.1
-          },
-          {
-            "x": 652.5,
-            "y": 1178.7
-          },
-          {
-            "x": 662.8,
-            "y": 1112.4
-          },
-          {
-            "x": 654.1,
-            "y": 1023.1
-          },
-          {
-            "x": 652.5,
-            "y": 967.7
-          },
-          {
-            "x": 658,
-            "y": 946.3
-          },
-          {
-            "x": 671,
-            "y": 925.7
-          },
-          {
-            "x": 691.6,
-            "y": 905.9
-          },
-          {
-            "x": 698.3,
-            "y": 884.2
-          },
-          {
-            "x": 691,
-            "y": 860.5
-          },
-          {
-            "x": 681.8,
-            "y": 847.6
-          },
-          {
-            "x": 670.6,
-            "y": 845.5
-          },
-          {
-            "x": 664.3,
-            "y": 835.8
-          },
-          {
-            "x": 662.9,
-            "y": 818.4
-          },
-          {
-            "x": 639,
-            "y": 797.9
-          },
-          {
-            "x": 592.7,
-            "y": 774.1
-          },
-          {
-            "x": 566.7,
-            "y": 749.9
-          },
-          {
-            "x": 561,
-            "y": 725.2
-          },
-          {
-            "x": 545.8,
-            "y": 700.9
-          },
-          {
-            "x": 521.4,
-            "y": 676.9
-          },
-          {
-            "x": 512.3,
-            "y": 659.6
-          },
-          {
-            "x": 518.5,
-            "y": 648.8
-          },
-          {
-            "x": 516.8,
-            "y": 627.9
-          },
-          {
-            "x": 507.1,
-            "y": 596.7
-          },
-          {
-            "x": 482.6,
-            "y": 553.3
-          },
-          {
-            "x": 443.2,
-            "y": 497.7
-          },
-          {
-            "x": 409.1,
-            "y": 463.1
-          },
-          {
-            "x": 380.3,
-            "y": 449.4
-          },
-          {
-            "x": 326.9,
-            "y": 448.3
-          },
-          {
-            "x": 248.9,
-            "y": 459.8
-          },
-          {
-            "x": 182,
-            "y": 447.5
-          },
-          {
-            "x": 98.3,
-            "y": 393.3
-          },
-          {
-            "x": -14.8,
-            "y": 353.3
-          },
-          {
-            "x": -77.5,
-            "y": 304.4
-          },
-          {
-            "x": -127.5,
-            "y": 233.2
-          },
-          {
-            "x": -186.5,
-            "y": 186.8
-          },
-          {
-            "x": -254.6,
-            "y": 165.3
-          },
-          {
-            "x": -273.8,
-            "y": 129.5
-          },
-          {
-            "x": -244.1,
-            "y": 79.5
-          },
-          {
-            "x": -205.7,
-            "y": 41.5
-          },
-          {
-            "x": -158.6,
-            "y": 15.5
-          },
-          {
-            "x": -134.3,
-            "y": -16.3
-          },
-          {
-            "x": -132.8,
-            "y": -53.8
-          },
-          {
-            "x": -124.6,
-            "y": -81.4
-          },
-          {
-            "x": -109.5,
-            "y": -99.2
-          },
-          {
-            "x": -100.4,
-            "y": -125.1
-          },
-          {
-            "x": -97.1,
-            "y": -159.3
-          },
-          {
-            "x": -99.9,
-            "y": -196.6
-          },
-          {
-            "x": -108.7,
-            "y": -237.1
-          },
-          {
-            "x": -105,
-            "y": -273.4
-          },
-          {
-            "x": -88.7,
-            "y": -305.5
-          },
-          {
-            "x": -80.1,
-            "y": -333.8
-          },
-          {
-            "x": -73.1,
-            "y": -366.4
-          }
-        ]
-      }
-    ],
-    "lakes": [
-      {
-        "name": "",
-        "rings": [
-          [
-            {
-              "x": 85.8,
-              "y": 382.3
-            },
-            {
-              "x": 89.7,
-              "y": 384.4
-            },
-            {
-              "x": 99.9,
-              "y": 387.7
-            },
-            {
-              "x": 110.7,
-              "y": 393
-            },
-            {
-              "x": 118.6,
-              "y": 398.6
-            },
-            {
-              "x": 121.3,
-              "y": 401.6
-            },
-            {
-              "x": 116.1,
-              "y": 400.3
-            },
-            {
-              "x": 110.1,
-              "y": 396.2
-            },
-            {
-              "x": 102.9,
-              "y": 392.2
-            },
-            {
-              "x": 97.1,
-              "y": 389.8
-            },
-            {
-              "x": 90.1,
-              "y": 387.9
-            },
-            {
-              "x": 82.2,
-              "y": 387.3
-            },
-            {
-              "x": 73.5,
-              "y": 383.8
-            },
-            {
-              "x": 65.6,
-              "y": 378.8
-            },
-            {
-              "x": 54.9,
-              "y": 373.6
-            },
-            {
-              "x": 43,
-              "y": 367.2
-            },
-            {
-              "x": 35.8,
-              "y": 363.5
-            },
-            {
-              "x": 27,
-              "y": 361.4
-            },
-            {
-              "x": 14.9,
-              "y": 360.8
-            },
-            {
-              "x": 3.8,
-              "y": 360.1
-            },
-            {
-              "x": -3.3,
-              "y": 356
-            },
-            {
-              "x": -20.5,
-              "y": 348.5
-            },
-            {
-              "x": -32.1,
-              "y": 343.4
-            },
-            {
-              "x": -26.9,
-              "y": 341.8
-            },
-            {
-              "x": -14.2,
-              "y": 344.3
-            },
-            {
-              "x": -4.2,
-              "y": 347.8
-            },
-            {
-              "x": 4.3,
-              "y": 351.2
-            },
-            {
-              "x": 22.8,
-              "y": 354
-            },
-            {
-              "x": 43.5,
-              "y": 359.4
-            },
-            {
-              "x": 57.6,
-              "y": 369
-            },
-            {
-              "x": 67.3,
-              "y": 375.5
-            },
-            {
-              "x": 71.2,
-              "y": 377
-            },
-            {
-              "x": 85.8,
-              "y": 382.3
-            },
-            {
-              "x": 85.8,
-              "y": 382.3
-            }
-          ]
-        ]
-      }
-    ],
-    "settlements": [
-      {
-        "name": "Warsaw",
-        "point": {
-          "x": 451.3,
-          "y": 527.7
-        }
-      }
-    ]
-  }
+  ]
 }
