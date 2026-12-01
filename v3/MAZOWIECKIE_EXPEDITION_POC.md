@@ -15,3 +15,7 @@ Natural Earth public-domain data (https://www.naturalearthdata.com/about/terms-o
 ## Interactive viewport
 
 Fit-region view, explicit zoom controls up to 4×, bounded drag-to-pan only when zoomed, fixed-size selectable town markers and reduced-motion-aware zoom. Selected/current destination is the zoom focus. Active leg uses gold proportional to contiguous activity coverage; completed legs remain green. Accessible itinerary is a compact alternative to tapping crowded markers; it does not change progression or award XP.
+
+## Detailed regional data preparation
+
+Use the dated Geofabrik public Mazowieckie free shapefile archive (2026-11-01). A separate read-only CI workflow prepares major and tertiary roads, woodland, residential/industrial/commercial areas, rivers/canals and water polygons. Geometry is clipped, generalized, grouped by display layer and bounded to 8 MB. Derived database is licensed separately under ODbL with attribution; the original MIT boundary and existing application source remain separate. No large network download in a normal iOS build. Derived artifact and receipt must be inspected before inclusion in the native map; until then the Natural Earth fallback remains truthful. Source https://download.geofabrik.de/europe/poland/mazowieckie/index.html.
