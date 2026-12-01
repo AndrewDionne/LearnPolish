@@ -28,6 +28,10 @@ struct LocalProgressArchive: Codable {
               !sourceLessonIDs.isEmpty, sourceLessonIDs.count <= 1000,
               Set(sourceLessonIDs).count == sourceLessonIDs.count,
               profile.records.count <= 100_000,
+              (profile.openBookIntroductions?.count ?? 0) <= 482,
+              profile.openBookIntroductions?.allSatisfy({
+                  !$0.key.isEmpty && $0.key.count <= 180 && $0.value.timeIntervalSince1970.isFinite
+              }) ?? true,
               (profile.expedition?.events.count ?? 0) <= 20_000,
               (profile.practiceJournal?.schemaVersion ?? 1) == NativePracticeJournal.currentSchema,
               (profile.practiceJournal?.events.count ?? 0) <= NativePracticeJournal.maximumEvents,

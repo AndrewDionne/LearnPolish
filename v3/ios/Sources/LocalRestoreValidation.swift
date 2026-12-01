@@ -30,6 +30,10 @@ enum LocalRestoreValidation {
               profile.records.count <= 100_000 else {
             throw LocalProgressArchiveError.invalid
         }
+        guard NativeOpenBookIntroductions.valid(profile.openBookIntroductions,
+            lessons: lessons, latest: archive.exportedAt.addingTimeInterval(300)) else {
+            throw LocalProgressArchiveError.invalid
+        }
         if let id = profile.lastLessonID, byLesson[id] == nil {
             throw LocalProgressArchiveError.invalid
         }

@@ -56,6 +56,9 @@ struct LocalLearner: Codable {
     var practiceCursors: [String: LocalPracticeCursor]?
     var guidedCursors: [String: LocalGuidedCursor]?
     var records: [String: PracticeRecord] = [:]
+    // Deliberate open-book confirmation, not a scored attempt or XP. Older
+    // local files omit this optional first-exposure metadata.
+    var openBookIntroductions: [String: Date]?
     // Optional for backward-compatible loading of V3 profiles created before XP.
     var expedition: LocalExpedition?
     // Optional so earlier V3 local profiles continue decoding unchanged.
@@ -131,6 +134,9 @@ struct LocalProgressBackup: Identifiable {
             // snapshots are compatible but not cloud-map eligible.
             try profile.practiceJournal?.validateSource(
                 lessons: source, regions: sourceRegions)
+            guard NativeOpenBookIntroductions.valid(profile.openBookIntroductions, lessons: source) else {
+                throw CatalogLoadError.invalid("Invalid open-book source history")
+            }
             lessons = source
             coreJourney = journey
             unifiedJourney = unified
@@ -314,6 +320,37 @@ struct LocalProgressBackup: Identifiable {
 
     func guidedPractisedCount(_ step: GuidedFoundationStep) -> Int {
         step.items.filter { GuidedExercisePlan.introduced($0, records: profile.records) }.count
+    }
+
+    var openBookIntroducedIDs: Set<String> {
+        Set(profile.openBookIntroductions?.keys.map { $0 } ?? [])
+    }
+
+    /// The learner explicitly confirms study of the displayed original
+    /// vocabulary. This saves exposure only; no journal attempt, grade or XP.
+    @discardableResult
+    func confirmOpenBookIntroduction(_ item: LessonItem) -> Bool {
+        guard canSave, let owner = lessons.first(where: { lesson in
+            lesson.kind == "vocabulary" && lesson.items.contains(where: { $0.id == item.id })
+        }), let original = owner.items.first(where: { $0.id == item.id }),
+              original.polish == item.polish, original.english == item.english,
+              original.audio == item.audio, original.referenceReview == item.referenceReview
+        else { return false }
+        if NativeOpenBookIntroductions.contains(item.id, records: profile.records,
+                                                  explicitIDs: openBookIntroducedIDs) { return true }
+        var next = profile
+        var confirmations = next.openBookIntroductions ?? [:]
+        confirmations[item.id] = Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970))
+        next.openBookIntroductions = confirmations
+        do {
+            try persist(next)
+            profile = next
+            saveError = nil
+            return true
+        } catch {
+            saveError = "Learning position could not be saved. Please try again."
+            return false
+        }
     }
 
     func sourceItem(for reference: GuidedRecordedItem) -> LessonItem? {
@@ -503,7 +540,8 @@ struct LocalProgressBackup: Identifiable {
         owner.availableModes.contains(mode),
         evidence == nil || (evidence?.isObjectiveAnswer == (understood != nil) &&
             evidence?.isValid(mode: mode, lesson: owner, item: original) == true),
-        evidence?.isFocusedRecall != true || NativeExercisePlan.introduced(original, records: profile.records),
+        evidence?.isFocusedRecall != true || NativeOpenBookIntroductions.contains(original.id,
+            records: profile.records, explicitIDs: openBookIntroducedIDs),
         mode != .listen || (original.audio != nil && original.referenceReview != "practice_only"),
         regions.contains(where: { $0.id == expedition.selectedRegion }) else {
             return false

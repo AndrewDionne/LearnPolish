@@ -127,7 +127,13 @@ enum NativeLinkedDeviceMerge {
             throw NativeLinkedDeviceMergeError.incompatibleProgress
         }
 
+        guard NativeOpenBookIntroductions.valid(local.openBookIntroductions, lessons: lessons),
+              NativeOpenBookIntroductions.valid(incoming.openBookIntroductions, lessons: lessons) else {
+            throw NativeLinkedDeviceMergeError.invalidSource
+        }
         var result = local
+        result.openBookIntroductions = NativeOpenBookIntroductions.merged(
+            local.openBookIntroductions, incoming.openBookIntroductions)
         result.records = records
         result.practiceJournal = combined
         result.linkedUTCEpoch = combined.epochID

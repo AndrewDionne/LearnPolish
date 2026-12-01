@@ -129,12 +129,14 @@ enum NativeFocusedAssessmentQueue {
                          limit: Int = batchLimit,
                          events: [NativePracticeEvent] = [],
                          allowedIDs: Set<String>? = nil,
-                         targetIDs: Set<String>? = nil) -> [NativeFocusedAssessmentCard] {
+                         targetIDs: Set<String>? = nil,
+                         explicitIntroductions: Set<String> = [],
+                         candidateLimit: Int = batchLimit) -> [NativeFocusedAssessmentCard] {
         guard limit > 0 else { return [] }
         var sourceIDs = Set<String>()
         let known = lessons.filter { $0.kind == "vocabulary" && $0.availableModes.contains(kind.mode) }.flatMap(\.items).filter {
             (allowedIDs?.contains($0.id) ?? true) &&
-            NativeExercisePlan.introduced($0, records: records) &&
+            NativeOpenBookIntroductions.contains($0.id, records: records, explicitIDs: explicitIntroductions) &&
             !$0.polish.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
             !$0.english.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
             $0.referenceReview != "practice_only" &&
@@ -187,7 +189,7 @@ enum NativeFocusedAssessmentQueue {
                 guard Set(options.map(normalized)).count == 3 else { continue }
                 cards.append(.init(item: item, kind: kind, options: options))
             }
-            if cards.count >= min(limit, batchLimit) { break }
+            if cards.count >= min(limit, max(1, min(candidateLimit, 482))) { break }
         }
         return cards
     }
