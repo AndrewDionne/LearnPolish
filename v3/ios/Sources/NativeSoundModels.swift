@@ -101,3 +101,24 @@ struct NativeSoundStudio: Decodable {
         return data
     }
 }
+
+
+/// Sound Lab may practise a complete original recorded word, never synthesize
+/// an isolated phone or substitute an unreviewed recording. The same source
+/// object goes to the ordinary local recognition panel.
+enum NativeSoundWordPractice {
+    static func original(itemID: String, lessonID: String, groupID: String,
+                         lessons: [Lesson]) -> LessonItem? {
+        guard let lesson = lessons.first(where: { $0.id == lessonID }),
+              lesson.source == "curated", lesson.kind == "sounds",
+              let group = lesson.soundGroups?.first(where: { $0.id == groupID }),
+              group.itemIds.contains(itemID),
+              let item = lesson.items.first(where: { $0.id == itemID }),
+              item.soundGroupId == groupID,
+              let focus = item.soundFocus, !focus.isEmpty,
+              item.polish.components(separatedBy: focus).count == 2,
+              let audio = item.audio, item.referenceReview != "practice_only",
+              AudioFiles.referenceURL(for: audio) != nil else { return nil }
+        return item
+    }
+}
