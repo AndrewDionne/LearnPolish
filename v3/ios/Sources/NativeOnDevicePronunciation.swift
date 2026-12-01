@@ -67,10 +67,16 @@ import OSLog
         }
         try Task.checkCancellation()
         let decoded = ProcessInfo.processInfo.systemUptime
-        let feedback = NativePronunciationTextAlignment.assess(
+        let feedback = NativeRecognitionReliability.assess(
             reference: item.polish,
-            recognized: result.map(\.text).joined(separator: " "),
-            sourceSegments: item.pronunciationSegments?.segments
+            sourceSegments: item.pronunciationSegments?.segments,
+            segments: result.flatMap(\.segments).map {
+                .init(text: $0.text, averageLogProbability: $0.avgLogprob,
+                      compressionRatio: $0.compressionRatio, noSpeechProbability: $0.noSpeechProb)
+            },
+            logProbabilityThreshold: options.logProbThreshold,
+            compressionThreshold: options.compressionRatioThreshold,
+            noSpeechThreshold: options.noSpeechThreshold
         )
         let finished = ProcessInfo.processInfo.systemUptime
         // Timing only: no audio, transcript, lesson identity or user metadata.
