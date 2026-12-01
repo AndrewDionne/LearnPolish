@@ -178,6 +178,14 @@ struct SoundContrastScreen: View {
                                         audio.playFile(word.audio, rate: playbackRate)
                                     } label: { Label("Hear word", systemImage: "play.circle") }
                                     .buttonStyle(.bordered)
+                                    if let group = lesson.groups.first(where: { $0.id == word.groupId }),
+                                       let original = NativeSoundWordPractice.original(itemID: word.id,
+                                          lessonID: lesson.lessonId, groupID: group.id, lessons: learner.lessons) {
+                                        NavigationLink {
+                                            SoundWordPracticeScreen(item: original, group: group)
+                                        } label: { Label("Practise speaking", systemImage: "mic") }
+                                        .buttonStyle(.bordered)
+                                    }
                                 }
                                 Divider()
                             }
@@ -269,6 +277,14 @@ struct SoundContrastScreen: View {
                                     .buttonStyle(.borderless)
                                     .disabled(item.audio == nil)
                                     .accessibilityLabel("Hear \(item.polish)")
+                                    if let original = NativeSoundWordPractice.original(itemID: item.id,
+                                       lessonID: lesson.lessonId, groupID: group.id, lessons: learner.lessons) {
+                                        NavigationLink {
+                                            SoundWordPracticeScreen(item: original, group: group)
+                                        } label: { Image(systemName: "mic.circle") }
+                                        .buttonStyle(.borderless)
+                                        .accessibilityLabel("Practise speaking \(item.polish)")
+                                    }
                                 }
                                 .padding(.vertical, 3)
                             }
