@@ -38,6 +38,11 @@ actor NativeAcousticParitySuite {
         let status: String
         let modelRevision: String
         let compute: String
+        let runtime: String
+        let operatingSystem: String
+        let build: String
+        let initialThermalState: String
+        let finalThermalState: String
         let compileMilliseconds: Double
         let loadMilliseconds: Double
         let rows: [Row]
@@ -60,23 +65,11 @@ actor NativeAcousticParitySuite {
         }
         let bytes = try Data(contentsOf: fixtureURL)
         guard bytes.count <= 20_000_000 else { throw Failure("Fixture too large") }
-        let input = try JSONDecoder().decode(Input.self, from: bytes)
-        guard input.schema == 1, input.model_revision == NativeAcousticEncoder.revision,
-              input.fixtures.count == Self.names.count,
-              Set(input.fixtures.map(\.name)) == Self.names else {
-            throw Failure("Expected all 13 original public reference fixtures for the pinned encoder.")
-        }
+        let input = try Self.validatedInput(bytes)
         // Reject unrelated, oversized or linked package contents before Core ML
         // compilation. This validates bounds, not a cryptographic signature.
         try checkPackage(package)
-        for fixture in input.fixtures {
-            guard (400...160_000).contains(fixture.pcm16.count),
-                  (1...250).contains(fixture.expected.count),
-                  fixture.expected.allSatisfy({ row in
-                      row.count == 37 && row.allSatisfy { $0.isFinite && $0 <= 0.0001 } &&
-                      abs(row.reduce(0.0) { $0 + exp($1) } - 1) <= 0.001
-                  }) else { throw Failure("Invalid public reference shape or probabilities.") }
-        }
+        let initialThermalState = Self.thermalState()
         try Task.checkCancellation()
         let began = ProcessInfo.processInfo.systemUptime
         let compiled = try await MLModel.compileModel(at: package)
@@ -125,8 +118,61 @@ actor NativeAcousticParitySuite {
         try Task.checkCancellation()
         return .init(status: "NATIVE_PUBLIC_PCM_PARITY_PASS",
                      modelRevision: input.model_revision, compute: compute.rawValue,
+                     runtime: Self.runtime, operatingSystem: ProcessInfo.processInfo.operatingSystemVersionString,
+                     build: Self.build, initialThermalState: initialThermalState,
+                     finalThermalState: Self.thermalState(),
                      compileMilliseconds: (compiledAt-began)*1000,
                      loadMilliseconds: (loadedAt-compiledAt)*1000, rows: rows)
+    }
+
+    nonisolated static func validatedInput(_ bytes: Data) throws -> Input {
+        guard (1...20_000_000).contains(bytes.count) else { throw Failure("Fixture too large or empty") }
+        let input = try JSONDecoder().decode(Input.self, from: bytes)
+        guard input.schema == 1, input.model_revision == NativeAcousticEncoder.revision,
+              input.fixtures.count == names.count,
+              Set(input.fixtures.map(\.name)) == names else {
+            throw Failure("Expected all 13 original public reference fixtures for the pinned encoder.")
+        }
+        for fixture in input.fixtures {
+            guard (400...160_000).contains(fixture.pcm16.count),
+                  (8...998).contains(1 + (fixture.pcm16.count-400)/160),
+                  fixture.expected.count == (1 + (fixture.pcm16.count-400)/160 + 3)/4,
+                  fixture.expected.allSatisfy({ row in
+                      row.count == 37 && row.allSatisfy { $0.isFinite && $0 <= 0.0001 } &&
+                      abs(row.reduce(0.0) { $0 + exp($1) } - 1) <= 0.001
+                  }) else { throw Failure("Invalid public reference shape or probabilities.") }
+        }
+        return input
+    }
+
+    nonisolated static var runtime: String {
+        #if targetEnvironment(simulator)
+        return "iOS simulator"
+        #elseif os(iOS)
+        return "physical iOS"
+        #elseif os(macOS)
+        return "macOS"
+        #else
+        return "other"
+        #endif
+    }
+
+    nonisolated static var build: String {
+        #if DEBUG
+        return "DEBUG"
+        #else
+        return "optimized CLI"
+        #endif
+    }
+
+    nonisolated static func thermalState() -> String {
+        switch ProcessInfo.processInfo.thermalState {
+        case .nominal: return "nominal"
+        case .fair: return "fair"
+        case .serious: return "serious"
+        case .critical: return "critical"
+        @unknown default: return "unknown"
+        }
     }
 
     private func checkPackage(_ package: URL) throws {
