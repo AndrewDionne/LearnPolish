@@ -344,7 +344,8 @@ struct TouristStepScreen: View {
                                               feedback: $speechFeedback)
                         .id(item.id)
                 }
-                Button("Mark practised") {
+                Button(NativeSpeakCompletion.title(feedback: speechFeedback,
+                    practiceOnly: learner.originalTouristItem(item.id, unit: unit, stepIndex: stepIndex)?.referenceReview == "practice_only")) {
                     guard learner.recordTouristAttempt(unit: unit, stepIndex: stepIndex,
                                                 itemID: item.id, understood: nil) else { return }
                     advance()
