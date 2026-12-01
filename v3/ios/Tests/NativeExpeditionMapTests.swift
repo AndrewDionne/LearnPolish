@@ -181,4 +181,32 @@ import XCTest
         XCTAssertEqual(learner.expedition.totalXP,0)
     }
 
+    func testReachedMilestoneRemainsAvailableAcrossEveryJourneyPrefix() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:dir) }
+        let learner = LocalLearningStore(storageURL:dir.appendingPathComponent("learner.json"))
+        let map = try XCTUnwrap(learner.learningExpeditionMap)
+        let journey = try XCTUnwrap(learner.unifiedJourney)
+        for prefix in 0...35 {
+            let stops = map.stops(journey:journey,coveredPrefix:prefix)
+            let reached = stops.filter { $0.complete && $0.destination.milestone }
+            XCTAssertEqual(NativeExpeditionReviewPlan.milestone(stops:stops,selectedID:nil)?.id,reached.last?.id)
+            XCTAssertEqual(NativeExpeditionReviewPlan.milestone(stops:stops,
+                selectedID:stops.first { !$0.complete }?.id)?.id,reached.last?.id)
+            if let first = reached.first {
+                XCTAssertEqual(NativeExpeditionReviewPlan.milestone(stops:stops,selectedID:first.id)?.id,first.id)
+            }
+        }
+        let stops = map.stops(journey:journey,coveredPrefix:14)
+        XCTAssertEqual(NativeExpeditionReviewPlan.milestone(stops:stops,selectedID:nil)?.destination.name,"Warszawa")
+        XCTAssertEqual(NativeExpeditionReviewPlan.milestoneKinds(chapterID:"polish-sounds").first,.pronunciation)
+        XCTAssertEqual(NativeExpeditionReviewPlan.milestoneKinds(chapterID:"first-sentences").first,.writtenRecall)
+        XCTAssertEqual(NativeExpeditionReviewPlan.milestoneKinds(chapterID:"real-conversations").first,.listening)
+        for chapter in journey.chapters {
+            let kinds = NativeExpeditionReviewPlan.milestoneKinds(chapterID:chapter.id)
+            XCTAssertEqual(Set(kinds.map(\.rawValue)).count,kinds.count)
+            XCTAssertLessThanOrEqual(kinds.count,6)
+        }
+    }
+
 }
