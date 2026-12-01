@@ -67,7 +67,8 @@ enum NativeAdaptiveJourneyPlan {
     /// that skill only. A miss can return after other real attempts, or a
     /// short elapsed interval; a skip/recording is not a failed answer.
     static func dueStates(events: [NativePracticeEvent],
-                          allowedIDs: Set<String>, now: Date) -> [SkillKey: Due] {
+                          allowedIDs: Set<String>, now: Date,
+                          exposureTimes: [String: Date] = [:]) -> [SkillKey: Due] {
         let ordered = events.filter { $0.at <= now }.sorted(by: NativePracticeJournal.eventOrder)
         var streaks = [SkillKey: Int]()
         var latest = [SkillKey: (index: Int, date: Date, missed: Bool)]()
@@ -83,10 +84,14 @@ enum NativeAdaptiveJourneyPlan {
         var result = [SkillKey: Due]()
         for (key, entry) in latest {
             if entry.missed {
-                let intervening = ordered.suffix(from: entry.index + 1).filter {
-                    $0.itemID != key.itemID
-                }.prefix(2).count
-                let eligible = intervening >= 2 ? entry.date : entry.date.addingTimeInterval(retryDelay)
+                var intervening = Set(ordered.suffix(from: entry.index + 1).filter {
+                    $0.itemID != key.itemID && allowedIDs.contains($0.itemID)
+                }.map(\.itemID))
+                intervening.formUnion(exposureTimes.filter {
+                    $0.key != key.itemID && allowedIDs.contains($0.key) &&
+                    $0.value > entry.date && $0.value <= now
+                }.keys)
+                let eligible = intervening.count >= 2 ? entry.date : entry.date.addingTimeInterval(retryDelay)
                 result[key] = Due(date: eligible, missed: true, neverTested: false)
             } else {
                 let level = max(1, streaks[key] ?? 1)
@@ -114,13 +119,64 @@ enum NativeAdaptiveJourneyPlan {
         return 2
     }
 
+    /// First-contact cadence is an adjustable engineering heuristic, never
+    /// a universal pass threshold. Sparse evidence starts at three new
+    /// items; weak recent retrieval increases practice, strong reduces it.
+    static func introductionBudget(events: [NativePracticeEvent], allowedIDs: Set<String>,
+                                   now: Date) -> Int {
+        let recent = events.filter { event in
+            allowedIDs.contains(event.itemID) && event.at <= now &&
+            objectiveKinds.contains { $0.evidence == event.evidence && $0.mode == event.mode } &&
+            (event.outcome == .understood || event.outcome == .needsPractice)
+        }.sorted(by: NativePracticeJournal.eventOrder).suffix(8)
+        guard Set(recent.map(\.itemID)).count >= 3, recent.count >= 4 else { return 3 }
+        let misses = recent.filter { $0.outcome == .needsPractice }.count
+        if misses * 2 >= recent.count { return 2 }
+        if misses == 0 { return 5 }
+        return 3
+    }
+
+    /// Count distinct actual first exposures, not repeated microphone
+    /// takes, optional revisits, tests, or merely opening a source card.
+    static func newIntroductions(events: [NativePracticeEvent], exposureTimes: [String: Date],
+                                 allowedIDs: Set<String>, after: Date?, now: Date) -> Set<String> {
+        var first = exposureTimes.filter { allowedIDs.contains($0.key) && $0.value <= now }
+        for event in events where allowedIDs.contains(event.itemID) && event.at <= now &&
+            (event.mode == .learn || event.mode == .speak) && event.evidence?.isFocusedRecall != true {
+            first[event.itemID] = min(first[event.itemID] ?? event.at, event.at)
+        }
+        let latestAnswer = events.filter { event in
+            allowedIDs.contains(event.itemID) && event.at <= now &&
+            objectiveKinds.contains { $0.evidence == event.evidence && $0.mode == event.mode } &&
+            (event.outcome == .understood || event.outcome == .needsPractice)
+        }.map(\.at).max()
+        let previous = [after, latestAnswer].compactMap { $0 }.filter { $0 <= now }.max()
+        return Set(first.filter { entry in previous.map { entry.value > $0 } ?? true }.keys)
+    }
+
+    /// Inline checks wait for the adaptive exposure budget. A boundary
+    /// can also offer older due/untested work after a break; a skipped
+    /// batch is presentation metadata, not success, and cannot loop.
+    static func shouldOffer(events: [NativePracticeEvent], exposureTimes: [String: Date],
+                            allowedIDs: Set<String>, lastPresented: Date?, now: Date,
+                            inline: Bool) -> Bool {
+        let count = newIntroductions(events: events, exposureTimes: exposureTimes,
+                                     allowedIDs: allowedIDs, after: lastPresented, now: now).count
+        if count >= introductionBudget(events: events, allowedIDs: allowedIDs, now: now) { return true }
+        guard !inline else { return false }
+        guard let lastPresented, lastPresented <= now else { return true }
+        return now.timeIntervalSince(lastPresented) >= retryDelay
+    }
+
     /// A snapshot is frozen by the caller for one insertion. At most one
     /// card per source item per insertion, with age-based priority among
     /// due skills. Never select not-yet-due successful skills just to fill.
     static func snapshot(lessons: [Lesson], records: [String: PracticeRecord],
                          events: [NativePracticeEvent], allowedIDs: Set<String>,
-                         now: Date, explicitIntroductions: Set<String> = []) -> [NativeFocusedAssessmentCard] {
-        let states = dueStates(events: events, allowedIDs: allowedIDs, now: now)
+                         now: Date, explicitIntroductions: Set<String> = [],
+                         exposureTimes: [String: Date] = [:]) -> [NativeFocusedAssessmentCard] {
+        let states = dueStates(events: events, allowedIDs: allowedIDs, now: now,
+                               exposureTimes: exposureTimes)
         let limit = insertionLimit(events: events, allowedIDs: allowedIDs, now: now)
         var candidates: [(card: NativeFocusedAssessmentCard, due: Due, order: Int)] = []
         for (order, kind) in objectiveKinds.enumerated() {

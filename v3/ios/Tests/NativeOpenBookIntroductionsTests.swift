@@ -85,4 +85,19 @@ import XCTest
         XCTAssertNoThrow(try reopened.makeLocalExport())
     }
 
+    func testAdaptivePresentationIsDurableButNotAnAttempt() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("learner.json")
+        let learner = LocalLearningStore(storageURL: url)
+        let now = Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970))
+        XCTAssertTrue(learner.markAdaptiveInsertionPresented(at: now))
+        let reopened = LocalLearningStore(storageURL: url)
+        XCTAssertEqual(reopened.profile.adaptiveLastInsertionAt, now)
+        XCTAssertNil(reopened.profile.practiceJournal)
+        XCTAssertEqual(reopened.attempts, 0)
+        XCTAssertEqual(reopened.expedition.totalXP, 0)
+        XCTAssertNoThrow(try reopened.makeLocalExport())
+    }
+
 }

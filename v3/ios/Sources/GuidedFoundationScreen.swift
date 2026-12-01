@@ -60,6 +60,8 @@ struct GuidedPracticeScreen: View {
     @State private var guideVisible = false
     @State private var finished = false
     @State private var speed: Float = 1
+    @State private var showingAdaptiveReview = false
+    @State private var queuedAdaptiveCards: [NativeFocusedAssessmentCard] = []
 
     private var current: GuidedRecordedItem { step.items[itemIndex] }
     private var source: LessonItem? { learner.sourceItem(for: current) }
@@ -274,6 +276,12 @@ struct GuidedPracticeScreen: View {
             rememberPosition()
         }
         .onDisappear { audio.discard() }
+        .sheet(isPresented: $showingAdaptiveReview) {
+            NavigationStack {
+                NativeAdaptiveJourneyScreen(afterNodeID: nil,
+                    onCompletion: { showingAdaptiveReview = false }, preparedCards: queuedAdaptiveCards)
+            }
+        }
     }
 
     private var speakControls: some View {
@@ -404,6 +412,8 @@ struct GuidedPracticeScreen: View {
                 itemIndex = next
                 resetPresentation()
                 rememberPosition()
+                queuedAdaptiveCards = learner.adaptiveInsertionCards(inline: true)
+                showingAdaptiveReview = !queuedAdaptiveCards.isEmpty
             } else {
                 audio.discard()
                 finished = true

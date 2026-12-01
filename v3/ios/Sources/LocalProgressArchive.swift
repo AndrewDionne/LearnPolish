@@ -29,6 +29,7 @@ struct LocalProgressArchive: Codable {
               Set(sourceLessonIDs).count == sourceLessonIDs.count,
               profile.records.count <= 100_000,
               (profile.openBookIntroductions?.count ?? 0) <= 482,
+              profile.adaptiveLastInsertionAt?.timeIntervalSince1970.isFinite ?? true,
               profile.openBookIntroductions?.allSatisfy({
                   !$0.key.isEmpty && $0.key.count <= 180 && $0.value.timeIntervalSince1970.isFinite
               }) ?? true,

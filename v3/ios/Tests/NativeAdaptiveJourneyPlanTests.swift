@@ -65,4 +65,44 @@ import XCTest
         XCTAssertEqual(NativeAdaptiveJourneyPlan.insertionLimit(events: strong + [speech], allowedIDs: ids, now: now), 1)
         XCTAssertEqual(NativeAdaptiveJourneyPlan.insertionLimit(events: weak + [speech], allowedIDs: ids, now: now), 4)
     }
+    func testPacingUsesNewDistinctExposuresAndSurvivesSkippedBatch() {
+        let ids: Set<String> = ["one", "two", "three", "four", "five"]
+        let exposures = ["one": now.addingTimeInterval(-30),
+                         "two": now.addingTimeInterval(-20),
+                         "three": now.addingTimeInterval(-10)]
+        XCTAssertEqual(NativeAdaptiveJourneyPlan.introductionBudget(events: [], allowedIDs: ids, now: now), 3)
+        XCTAssertFalse(NativeAdaptiveJourneyPlan.shouldOffer(events: [],
+            exposureTimes: exposures.filter { $0.key != "three" },
+            allowedIDs: ids, lastPresented: nil, now: now, inline: true))
+        XCTAssertTrue(NativeAdaptiveJourneyPlan.shouldOffer(events: [], exposureTimes: exposures,
+            allowedIDs: ids, lastPresented: nil, now: now, inline: true))
+        XCTAssertFalse(NativeAdaptiveJourneyPlan.shouldOffer(events: [], exposureTimes: exposures,
+            allowedIDs: ids, lastPresented: now, now: now, inline: true))
+        XCTAssertFalse(NativeAdaptiveJourneyPlan.shouldOffer(events: [], exposureTimes: exposures,
+            allowedIDs: ids, lastPresented: now, now: now, inline: false))
+        XCTAssertTrue(NativeAdaptiveJourneyPlan.shouldOffer(events: [], exposureTimes: exposures,
+            allowedIDs: ids, lastPresented: now, now: now.addingTimeInterval(901), inline: false))
+        let strong = ["one", "two", "three", "four"].enumerated().map {
+            event($0.element, .reading, true, -Double($0.offset + 1))
+        }
+        let weak = ["one", "two", "three", "four"].enumerated().map {
+            event($0.element, .listening, false, -Double($0.offset + 1))
+        }
+        XCTAssertEqual(NativeAdaptiveJourneyPlan.introductionBudget(events: strong, allowedIDs: ids, now: now), 5)
+        XCTAssertEqual(NativeAdaptiveJourneyPlan.introductionBudget(events: weak, allowedIDs: ids, now: now), 2)
+        XCTAssertEqual(NativeAdaptiveJourneyPlan.newIntroductions(events: strong,
+            exposureTimes: exposures, allowedIDs: ids, after: nil, now: now), [])
+    }
+
+    func testOpenBookStudyCanSpaceMissedSkillRetestWithoutRecording() {
+        let ids: Set<String> = ["one", "two", "three"]
+        let wrong = event("one", .listening, false, -30)
+        let key = NativeAdaptiveJourneyPlan.SkillKey(itemID: "one", kind: .listening)
+        let times = ["two": now.addingTimeInterval(-20), "three": now.addingTimeInterval(-10)]
+        let result = NativeAdaptiveJourneyPlan.dueStates(events: [wrong],
+            allowedIDs: ids, now: now, exposureTimes: times)
+        XCTAssertEqual(result[key]?.missed, true)
+        XCTAssertLessThanOrEqual(result[key]!.date, now)
+    }
+
 }

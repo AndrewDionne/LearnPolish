@@ -5,6 +5,8 @@ import SwiftUI
 /// not change its saved source cursor, or require repeating a prior lesson.
 struct NativeAdaptiveJourneyScreen: View {
     let afterNodeID: String?
+    var onCompletion: (() -> Void)? = nil
+    var preparedCards: [NativeFocusedAssessmentCard]? = nil
     @EnvironmentObject private var learner: LocalLearningStore
     @EnvironmentObject private var navigation: LearningNavigation
     @StateObject private var audio = NativeAudio()
@@ -20,7 +22,7 @@ struct NativeAdaptiveJourneyScreen: View {
     }
 
     private var next: NativeUnifiedJourneyNode? {
-        guard let journey = learner.unifiedJourney, let core = learner.coreJourney else { return nil }
+        guard let journey = learner.unifiedJourney else { return nil }
         if let afterNodeID, let prior = journey.nodes.first(where: { $0.id == afterNodeID }) {
             return journey.next(after: prior.route)
         }
@@ -118,17 +120,15 @@ struct NativeAdaptiveJourneyScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .task {
             guard cards == nil else { return }
-            if let journey = learner.unifiedJourney, let core = learner.coreJourney {
-                let ids = NativeAdaptiveJourneyPlan.allowedIDs(journey: journey,
-                    guided: learner.guidedFoundations, core: core, records: learner.profile.records,
-                    explicitIntroductions: learner.openBookIntroducedIDs)
-                cards = NativeAdaptiveJourneyPlan.snapshot(lessons: learner.lessons,
-                    records: learner.profile.records, events: learner.profile.practiceJournal?.events ?? [],
-                    allowedIDs: ids, now: Date(), explicitIntroductions: learner.openBookIntroducedIDs).map {
-                        NativeFocusedAssessmentCard(item: $0.item, kind: $0.kind, options: $0.options.shuffled())
-                    }
-            } else { cards = [] }
-            if cards?.isEmpty == true { continueJourney() }
+            let planned = preparedCards ?? learner.adaptiveInsertionCards(inline: onCompletion != nil)
+            if !planned.isEmpty && learner.markAdaptiveInsertionPresented() {
+                cards = planned.map {
+                    NativeFocusedAssessmentCard(item: $0.item, kind: $0.kind, options: $0.options.shuffled())
+                }
+            } else {
+                cards = []
+                continueJourney()
+            }
         }
         .onDisappear {
             playbackToken = UUID()
@@ -156,6 +156,7 @@ struct NativeAdaptiveJourneyScreen: View {
     }
 
     private func continueJourney() {
+        if let onCompletion { onCompletion(); return }
         guard let next else { return }
         navigation.openPractice(.adaptiveActivity(nodeID: next.id))
     }

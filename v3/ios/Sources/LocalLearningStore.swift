@@ -59,6 +59,8 @@ struct LocalLearner: Codable {
     // Deliberate open-book confirmation, not a scored attempt or XP. Older
     // local files omit this optional first-exposure metadata.
     var openBookIntroductions: [String: Date]?
+    // Last *presented* adaptive batch, even when skipped. No grade or XP.
+    var adaptiveLastInsertionAt: Date?
     // Optional for backward-compatible loading of V3 profiles created before XP.
     var expedition: LocalExpedition?
     // Optional so earlier V3 local profiles continue decoding unchanged.
@@ -134,7 +136,8 @@ struct LocalProgressBackup: Identifiable {
             // snapshots are compatible but not cloud-map eligible.
             try profile.practiceJournal?.validateSource(
                 lessons: source, regions: sourceRegions)
-            guard NativeOpenBookIntroductions.valid(profile.openBookIntroductions, lessons: source) else {
+            guard NativeOpenBookIntroductions.valid(profile.openBookIntroductions, lessons: source),
+                  profile.adaptiveLastInsertionAt?.timeIntervalSince1970.isFinite ?? true else {
                 throw CatalogLoadError.invalid("Invalid open-book source history")
             }
             lessons = source
@@ -301,6 +304,39 @@ struct LocalProgressBackup: Identifiable {
         guard let journey = unifiedJourney else { return 0 }
         return adaptiveJourneyNextNode.flatMap { next in journey.nodes.firstIndex { $0.id == next.id } }
             ?? journey.nodes.count
+    }
+
+    func adaptiveInsertionCards(inline: Bool, now: Date = Date()) -> [NativeFocusedAssessmentCard] {
+        guard let journey = unifiedJourney, let core = coreJourney else { return [] }
+        let ids = NativeAdaptiveJourneyPlan.allowedIDs(journey: journey,
+            guided: guidedFoundations, core: core, records: profile.records,
+            explicitIntroductions: openBookIntroducedIDs)
+        let events = profile.practiceJournal?.events ?? []
+        let exposures = profile.openBookIntroductions ?? [:]
+        guard NativeAdaptiveJourneyPlan.shouldOffer(events: events, exposureTimes: exposures,
+            allowedIDs: ids, lastPresented: profile.adaptiveLastInsertionAt, now: now, inline: inline)
+        else { return [] }
+        return NativeAdaptiveJourneyPlan.snapshot(lessons: lessons, records: profile.records,
+            events: events, allowedIDs: ids, now: now, explicitIntroductions: openBookIntroducedIDs,
+            exposureTimes: exposures)
+    }
+
+    /// Persist only the presentation throttle so a skipped batch cannot
+    /// repeatedly interrupt the next word. No learning event or XP.
+    @discardableResult
+    func markAdaptiveInsertionPresented(at now: Date = Date()) -> Bool {
+        guard canSave else { return false }
+        var next = profile
+        next.adaptiveLastInsertionAt = Date(timeIntervalSince1970: floor(now.timeIntervalSince1970))
+        do {
+            try persist(next)
+            profile = next
+            saveError = nil
+            return true
+        } catch {
+            saveError = "Practice position could not be saved."
+            return false
+        }
     }
 
     var homeLearningRoute: NativeHomeLearningRoute? {

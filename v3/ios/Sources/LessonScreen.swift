@@ -24,6 +24,8 @@ struct LessonScreen: View {
     @State private var speechFeedback: NativeSpeechFeedback?
     @State private var finished = false
     @State private var showingSourceIntroduction = false
+    @State private var showingAdaptiveReview = false
+    @State private var queuedAdaptiveCards: [NativeFocusedAssessmentCard] = []
 
     private var adaptiveVocabulary: Bool { adaptiveJourney && lesson.kind == "vocabulary" && dueItemIDs == nil }
 
@@ -210,6 +212,12 @@ struct LessonScreen: View {
             remember()
         }
         .onDisappear { audio.discard() }
+        .sheet(isPresented: $showingAdaptiveReview) {
+            NavigationStack {
+                NativeAdaptiveJourneyScreen(afterNodeID: nil,
+                    onCompletion: { showingAdaptiveReview = false }, preparedCards: queuedAdaptiveCards)
+            }
+        }
         .onChange(of: index) { _, _ in
             mode = adaptiveVocabulary ? .speak : dueItemIDs == nil
                 ? NativeExercisePlan.mode(for: lesson, item: item,
@@ -549,7 +557,10 @@ struct LessonScreen: View {
     private func advance() {
         if adaptiveVocabulary {
             guard learner.confirmOpenBookIntroduction(item) else { return }
-            if !moveToNextIntroduction() {
+            if moveToNextIntroduction() {
+                queuedAdaptiveCards = learner.adaptiveInsertionCards(inline: true)
+                showingAdaptiveReview = !queuedAdaptiveCards.isEmpty
+            } else {
                 audio.discard()
                 finished = true
             }
