@@ -1,5 +1,43 @@
 # Mazowieckie learning expedition — proof of concept
 
+## M09 — destination colour and authored route planning (2026-12-01)
+
+Owner reviewed and likes the M08 atlas; requests more destination colour and route planning. Retain all verified geometry, quiet monochrome background, settlement silhouettes and no-cartoon direction. Supersede the prior *grey future* palette only: main stops use rich blue visited, gold next, muted teal future (deeper teal for future chapter-end milestones); available optional branches use restrained violet. Locked optional settlements remain ordinary atlas land use. Colour denotes itinerary state, not language mastery. Routes use solid visited blue, dark-cased active gold, dashed quiet teal future, and dotted violet side branches. Do not colour general land use or introduce GPS routing. The colour choice is a reversible implementation proposal for physical review.
+
+**M09A implemented** [`5121055`](https://github.com/AndrewDionne/LearnPolish/commit/51210552659063e4a11a573cdc74e97f3a71810f) on PR #169; predecessor exact M08 `fc49316aa054fc30f79e5038d3bbe9bb82cc1724`. All 35 main footprints and eligible side branches receive semantic tint; fallback point and a small active centre remain legible. The map draws future legs before visited and active legs. Existing coverage, optional review eligibility, source IDs, 43-town footprint mapping, ODbL attribution and no-account/local-first behavior are unchanged. Native build and real-phone visual acceptance remain outstanding.
+
+### M09B — first regional route, source-ordered
+
+Treat the eight existing chapters as authored travel legs, with the following itinerary. A major destination is a formative mixed-review opportunity, not a hard pass gate. Advance in original source order and bring earlier material forward adaptively; a side trip is optional, returns to the main itinerary and never changes the forward cursor. Existing curriculum is the source of truth: `v3/content/journey1-unified-v1.json`; destination associations are provisional in `v3/content/expedition/mazowieckie-map.json`.
+
+| Leg | Main itinerary (last is milestone) | Learning focus |
+| --- | --- | --- |
+| 1 | Szydłowiec → Skaryszew → Radom | First words |
+| 2 | Iłża → Lipsko → Zwoleń → Pionki → Kozienice | Polish sound contrasts |
+| 3 | Warka → Grójec → Góra Kalwaria → Piaseczno → Warszawa | Everyday vocabulary and numbers |
+| 4 | Pruszków → Grodzisk Mazowiecki → Żyrardów → Mszczonów → Błonie → Sochaczew → Płock | First sentences and grammar |
+| 5 | Sierpc → Raciąż → Płońsk → Ciechanów | Understand and respond |
+| 6 | Mława → Przasnysz → Maków Mazowiecki → Ostrołęka | Everyday Polish 1 |
+| 7 | Różan → Wyszków → Łochów → Węgrów | Everyday Polish 2 |
+| 8 | Sokołów Podlaski → Mordy → Siedlce | Practical conversations and regional completion |
+
+| Optional town | Accessible after | Existing skill |
+| --- | --- | --- |
+| Przytyk | Radom | Listening |
+| Jedlnia-Letnisko | Pionki | Pronunciation |
+| Tarczyn | Grójec | Vocabulary |
+| Ożarów Mazowiecki | Pruszków | Reading |
+| Zakroczym | Błonie | Written recall |
+| Pułtusk | Maków Mazowiecki | Listening |
+| Brok | Łochów | Spoken recall |
+| Łosice | Mordy | Reading |
+
+**Geometric audit at M08:** 35 stops, 34 successive edges, 8 chapter milestones, 8 optional branches, 43 unique town names. Using the bundled projected points, main polyline length is 3189.918 map-coordinate units. Exhaustively permuting only non-milestone, non-anchor towns within each chapter while fixing the start, every milestone and every optional anchor finds just a Żyrardów/Mszczonów swap (3174.533 units, 0.48% reduction). This is a constrained coordinate calculation, not road distance, not a global optimum, and does not justify churn in the approved provisional route. Retain existing associations for this tranche. The longer Sochaczew–Płock and Maków Mazowiecki–Ostrołęka connections are deliberate curriculum links, not driving directions. Review geographical layout at full-region and local scale before any broader remapping.
+
+**Next execution:** expose the eight authored legs and milestone labels in the existing map/itinerary; audit route visibility and optional review access at start, mid-chapter, milestone, all-covered, large text and dark mode. Keep underlying map assignments and source journal unchanged. Then review actual iPhone appearance before any additional region work. Journey 2 is not a complete source-backed curriculum; no next-region unlock or invented lessons. Continue cumulative native certification at a coherent map integration boundary.
+
+---
+
 ## Visual refinement — owner approved 2026-12-01
 
 Preserve the simple 35-stop main path, eight optional branches, and one-journey-per-region rule. Simplifying the gameplay does not require a cartoon map. Reuse the already prepared real ODbL geographical data as a **passive monochrome atlas**: strong charcoal boundary, dark generalized built-up polygons, grey woodland/water and fine muted roads. Overlay blue completed and yellow next settlement shapes and thin learning connections. No route finding, new GIS expansion, location service, map tile service or new gameplay. Town colours refer to the curriculum, not municipal boundaries or mastery.
