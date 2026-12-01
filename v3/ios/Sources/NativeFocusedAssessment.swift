@@ -3,16 +3,23 @@ import Foundation
 /// A separate test surface after learning, never a new prerequisite or
 /// replacement for the source-led first-contact sequence.
 enum NativeFocusedAssessmentKind: String, CaseIterable, Identifiable {
-    case vocabulary, reading, listening, pronunciation, writtenRecall
+    case vocabulary, reading, listening, pronunciation, writtenRecall, spokenRecall
 
     var id: String { rawValue }
-    var title: String { self == .writtenRecall ? "Written recall" : rawValue.capitalized }
+    var title: String {
+        switch self {
+        case .writtenRecall: return "Written recall"
+        case .spokenRecall: return "Spoken recall"
+        default: return rawValue.capitalized
+        }
+    }
+    var isRecordedSpeech: Bool { self == .pronunciation || self == .spokenRecall }
     var symbol: String {
         switch self {
         case .vocabulary: return "rectangle.stack"
         case .reading: return "text.book.closed"
         case .listening: return "headphones"
-        case .pronunciation: return "mic"
+        case .pronunciation, .spokenRecall: return "mic"
         case .writtenRecall: return "keyboard"
         }
     }
@@ -23,13 +30,14 @@ enum NativeFocusedAssessmentKind: String, CaseIterable, Identifiable {
         case .listening: return "Listen and choose the meaning"
         case .pronunciation: return "Say the Polish without a reference or guide"
         case .writtenRecall: return "Write the Polish form you learned"
+        case .spokenRecall: return "Say the Polish form you learned"
         }
     }
     var mode: PracticeMode {
         switch self {
         case .vocabulary, .reading, .writtenRecall: return .learn
         case .listening: return .listen
-        case .pronunciation: return .speak
+        case .pronunciation, .spokenRecall: return .speak
         }
     }
     var evidence: NativePracticeEvent.Evidence? {
@@ -39,6 +47,7 @@ enum NativeFocusedAssessmentKind: String, CaseIterable, Identifiable {
         case .listening: return .listeningRecall
         case .pronunciation: return .pronunciationRecall
         case .writtenRecall: return .writtenRecall
+        case .spokenRecall: return .spokenRecall
         }
     }
 }
@@ -55,7 +64,7 @@ struct NativeFocusedAssessmentCard: Identifiable {
         switch kind {
         case .vocabulary, .writtenRecall: return item.polish
         case .reading, .listening: return item.english
-        case .pronunciation: return nil
+        case .pronunciation, .spokenRecall: return nil
         }
     }
     func acceptsAnswer(_ answer: String) -> Bool {
@@ -72,7 +81,7 @@ struct NativeFocusedAssessmentCard: Identifiable {
 
     var prompt: String? {
         switch kind {
-        case .vocabulary, .writtenRecall: return item.english
+        case .vocabulary, .writtenRecall, .spokenRecall: return item.english
         case .reading, .pronunciation: return item.polish
         case .listening: return nil
         }
@@ -114,7 +123,7 @@ struct NativeFocusedAssessmentSummary: Equatable {
         guard let evidence = kind.evidence else { return [:] }
         var result: [String: Self] = [:]
         for event in events where event.evidence == evidence && event.mode == kind.mode {
-            guard kind == .pronunciation ? event.outcome == .recorded :
+            guard kind.isRecordedSpeech ? event.outcome == .recorded :
                 (event.outcome == .understood || event.outcome == .needsPractice) else { continue }
             var item = result[event.itemID] ?? Self()
             item.answered += 1
@@ -177,8 +186,9 @@ enum NativeFocusedAssessmentQueue {
             if kind == .pronunciation {
                 return item.audio != nil && pairs.insert(p).inserted
             }
-            if kind == .writtenRecall {
-                guard NativeWrittenRecall.eligible(item, forms: writtenForms) else { return false }
+            if kind == .writtenRecall || kind == .spokenRecall {
+                guard NativeWrittenRecall.eligible(item, forms: writtenForms),
+                      kind != .spokenRecall || item.audio != nil else { return false }
                 return pairs.insert(p).inserted
             }
             guard meanings[p]?.count == 1, spellings[e]?.count == 1 else { return false }
@@ -200,7 +210,7 @@ enum NativeFocusedAssessmentQueue {
         var cards = [NativeFocusedAssessmentCard]()
         for entry in candidates {
             let item = entry.element
-            if kind == .pronunciation || kind == .writtenRecall {
+            if kind.isRecordedSpeech || kind == .writtenRecall {
                 cards.append(.init(item: item, kind: kind, options: []))
             } else {
                 let alternatives = eligible.filter { $0.id != item.id }
@@ -226,7 +236,7 @@ enum NativeFocusedAssessmentQueue {
 enum NativeFocusedAssessmentRetry {
     static func cards(from original: [NativeFocusedAssessmentCard],
                       missedIDs: Set<String>, kind: NativeFocusedAssessmentKind) -> [NativeFocusedAssessmentCard] {
-        guard kind != .pronunciation, !missedIDs.isEmpty else { return [] }
+        guard !kind.isRecordedSpeech, !missedIDs.isEmpty else { return [] }
         var seen = Set<String>()
         return Array(original.filter { card in
             card.kind == kind && missedIDs.contains(card.id) &&

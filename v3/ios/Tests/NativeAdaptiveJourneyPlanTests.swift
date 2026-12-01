@@ -160,4 +160,32 @@ import XCTest
         XCTAssertFalse(reopened.confirmAdaptiveRemedialStudy(card))
     }
 
+    func testSpokenRecallIsBoundedAndDoesNotAlterObjectivePacing() throws {
+        let lesson = try XCTUnwrap(CatalogLoader.load().first { $0.id == "numbers_1-20" })
+        let items = Array(lesson.items.prefix(3))
+        let ids = Set(items.map(\.id))
+        let item = try XCTUnwrap(items.first)
+        let id = item.id
+        // Every objective skill was answered recently. There are no due
+        // objective cards, but independent speaking is available.
+        let history = items.flatMap { item in
+            NativeAdaptiveJourneyPlan.objectiveKinds.map { event(item.id, $0, true, -60) }
+        }
+        let planned = NativeAdaptiveJourneyPlan.snapshot(lessons: [lesson], records: [:],
+            events: history, allowedIDs: ids, now: now, explicitIntroductions: ids)
+        XCTAssertEqual(planned.count, 1)
+        XCTAssertEqual(planned.first?.kind, .spokenRecall)
+        let recorded = items.map { item in
+            NativePracticeEvent(id: UUID(), actorID: actor, itemID: item.id,
+                mode: .speak, at: now, outcome: .recorded, evidence: .spokenRecall)
+        }
+        XCTAssertEqual(NativeAdaptiveJourneyPlan.insertionLimit(events: history + recorded,
+            allowedIDs: ids, now: now), NativeAdaptiveJourneyPlan.insertionLimit(events: history,
+            allowedIDs: ids, now: now))
+        XCTAssertTrue(NativeAdaptiveJourneyPlan.snapshot(lessons: [lesson], records: [:],
+            events: history + recorded, allowedIDs: ids, now: now, explicitIntroductions: ids).isEmpty)
+        XCTAssertNil(NativeAdaptiveJourneyPlan.dueStates(events: recorded, allowedIDs: ids, now: now)
+            [.init(itemID: id, kind: .spokenRecall)])
+    }
+
 }

@@ -31,7 +31,7 @@ struct NativeFocusedAssessmentMenu: View {
                                 .font(.caption).foregroundStyle(.secondary)
                             if let history = NativeFocusedAssessmentSummary.results(kind: kind,
                                 events: learner.profile.practiceJournal?.events ?? []) {
-                                Text(kind == .pronunciation
+                                Text(kind.isRecordedSpeech
                                      ? "Previous tests: \(history.answered) recorded attempts"
                                      : "Previous tests: \(history.correct)/\(history.answered) correct")
                                     .font(.caption).foregroundStyle(.secondary)
@@ -95,7 +95,7 @@ struct NativeFocusedAssessmentSession: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
                         Text(kind.instruction).font(.headline)
-                        if kind == .pronunciation {
+                        if kind.isRecordedSpeech {
                             speaking(card)
                         } else {
                             objective(card)
@@ -112,7 +112,7 @@ struct NativeFocusedAssessmentSession: View {
                 }
                 HStack {
                     Spacer()
-                    if kind == .pronunciation {
+                    if kind.isRecordedSpeech {
                         Button("Skip") { advance() }
                             .disabled(audio.isRecording || audio.isStarting)
                         Button(reviewedGeneration == audio.takeGeneration && feedback?.hasScore == true
@@ -133,7 +133,7 @@ struct NativeFocusedAssessmentSession: View {
                 Spacer()
                 ContentUnavailableView(
                     "Test finished", systemImage: "checkmark.circle",
-                    description: Text(kind == .pronunciation
+                    description: Text(kind.isRecordedSpeech
                         ? "\(answered) of \(cards.count) practice attempts saved. Audio is not retained. No acoustic test grade."
                         : "\(correct) of \(answered) submitted answers correct · \(cards.count - answered) skipped."))
                 if !missedCards.isEmpty {
@@ -274,9 +274,13 @@ struct NativeFocusedAssessmentSession: View {
     }
 
     @ViewBuilder private func speaking(_ card: NativeFocusedAssessmentCard) -> some View {
-        NativeSpeechWord(polish: card.item.polish, feedback: feedback,
-                         meaning: audio.usableRecording ? card.item.english : nil)
-            .font(.largeTitle.weight(.semibold))
+        if card.kind == .spokenRecall && !audio.usableRecording {
+            Text(card.item.english).font(.largeTitle.weight(.semibold))
+        } else {
+            NativeSpeechWord(polish: card.item.polish, feedback: feedback,
+                             meaning: audio.usableRecording ? card.item.english : nil)
+                .font(.largeTitle.weight(.semibold))
+        }
         if audio.isRecording {
             Button {
                 audio.stopRecording()
@@ -342,7 +346,7 @@ struct NativeFocusedAssessmentSession: View {
     }
 
     private func saveRecording(_ card: NativeFocusedAssessmentCard) {
-        guard kind == .pronunciation, audio.usableRecording else { return }
+        guard kind.isRecordedSpeech, audio.usableRecording else { return }
         NativePracticeSubmission.commit(store: learner, item: card.item, mode: .speak,
                                         understood: nil, evidence: kind.evidence) {
             answered += 1

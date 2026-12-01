@@ -10,6 +10,8 @@ struct NativeAdaptiveJourneyScreen: View {
     @EnvironmentObject private var learner: LocalLearningStore
     @EnvironmentObject private var navigation: LearningNavigation
     @StateObject private var audio = NativeAudio()
+    @EnvironmentObject private var reviewer: NativeOnDevicePronunciation
+    @State private var speechFeedback: NativeSpeechFeedback?
     @State private var cards: [NativeFocusedAssessmentCard]?
     @State private var index = 0
     @State private var selected: String?
@@ -44,6 +46,9 @@ struct NativeAdaptiveJourneyScreen: View {
                     VStack(alignment: .leading, spacing: 16) {
                         if card.remedialMissID != nil {
                             remedialStudy(card)
+                        } else if card.kind.isRecordedSpeech {
+                            NativeAdaptiveSpeechCard(card: card, audio: audio, feedback: $speechFeedback)
+                                .id(card.id)
                         } else {
                         Text(card.kind.instruction).font(.headline)
                         if let prompt = card.prompt {
@@ -118,6 +123,15 @@ struct NativeAdaptiveJourneyScreen: View {
                             if learner.confirmAdaptiveRemedialStudy(card) { advance() }
                         }
                         .buttonStyle(.borderedProminent)
+                    } else if card.kind.isRecordedSpeech {
+                        Button("Skip") { advance() }
+                            .disabled(audio.isRecording || audio.isStarting || audio.isPreparingRecording)
+                            .buttonStyle(.bordered)
+                        Button(audio.usableRecording && speechFeedback?.hasScore != true ? "Save without score" : "Continue") {
+                            saveSpeech(card)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!audio.usableRecording)
                     } else {
                         Button(selected == nil ? "Skip" : "Continue") { advance() }
                             .buttonStyle(.borderedProminent)
@@ -181,7 +195,15 @@ struct NativeAdaptiveJourneyScreen: View {
             }
     }
 
+    private func saveSpeech(_ card: NativeFocusedAssessmentCard) {
+        guard current?.id == card.id, card.kind.isRecordedSpeech,
+              audio.usableRecording, let evidence = card.kind.evidence else { return }
+        NativePracticeSubmission.commit(store: learner, item: card.item, mode: .speak,
+            understood: nil, evidence: evidence) { advance() }
+    }
+
     private func advance() {
+        speechFeedback = nil
         playbackToken = UUID()
         audio.discard()
         selected = nil

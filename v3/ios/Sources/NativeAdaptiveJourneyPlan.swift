@@ -216,6 +216,26 @@ enum NativeAdaptiveJourneyPlan {
                 candidates.append((presentation, due, order))
             }
         }
+        // Spoken retrieval is real practice, not evidence of correctness.
+        // Offer at most one per batch, after a known successful retrieval.
+        // The one-day repeat interval is a practice cadence, not mastery.
+        let spoken = NativeFocusedAssessmentSummary.byItem(kind: .spokenRecall, events: events.filter { $0.at <= now })
+        let spokenTargets = allowedIDs.intersection(recognised).filter { id in
+            guard let last = spoken[id]?.lastAttempt else { return true }
+            return now.timeIntervalSince(last) >= 86_400
+        }
+        let spokenCards = NativeFocusedAssessmentQueue.snapshot(kind: .spokenRecall,
+            lessons: lessons, records: records, limit: 482, events: events,
+            allowedIDs: allowedIDs, targetIDs: Set(spokenTargets),
+            explicitIntroductions: explicitIntroductions, candidateLimit: 482)
+        // Preserve priority for a due missed skill. Speech competes with
+        // untested objective cards for the remaining bounded slots.
+        for card in spokenCards {
+            let last = spoken[card.id]?.lastAttempt
+            let due = Due(date: last?.addingTimeInterval(86_400) ?? .distantPast,
+                          missed: false, neverTested: last == nil)
+            candidates.append((card, due, objectiveKinds.count))
+        }
         let ranked = candidates.sorted { a, b in
             // Due work precedes untested skills; oldest due first to avoid
             // a single recent miss starving genuinely overdue reviews.
@@ -226,6 +246,15 @@ enum NativeAdaptiveJourneyPlan {
             return a.order < b.order
         }
         var seen = Set<String>()
-        return Array(ranked.filter { seen.insert($0.card.id).inserted }.prefix(limit).map(\.card))
+        var chosen: [NativeFocusedAssessmentCard] = []
+        var speechChosen = false
+        for candidate in ranked {
+            guard chosen.count < limit else { break }
+            let speech = candidate.card.kind == .spokenRecall
+            guard !speech || !speechChosen, seen.insert(candidate.card.id).inserted else { continue }
+            chosen.append(candidate.card)
+            if speech { speechChosen = true }
+        }
+        return chosen
     }
 }

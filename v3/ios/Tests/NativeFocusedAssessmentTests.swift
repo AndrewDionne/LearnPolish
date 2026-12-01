@@ -27,7 +27,7 @@ import XCTest
             XCTAssertFalse(cards.isEmpty)
             XCTAssertTrue(cards.allSatisfy { card in known.contains { $0.id == card.id } })
             for card in cards {
-                if kind == .pronunciation {
+                if kind.isRecordedSpeech {
                     XCTAssertTrue(card.options.isEmpty)
                     XCTAssertNil(card.correctOption)
                     XCTAssertNotNil(card.item.audio)
@@ -47,7 +47,7 @@ import XCTest
                 if kind == .listening {
                     XCTAssertNil(card.prompt)
                     XCTAssertNotNil(card.item.audio)
-                } else if kind == .vocabulary || kind == .writtenRecall {
+                } else if kind == .vocabulary || kind == .writtenRecall || kind == .spokenRecall {
                     XCTAssertEqual(card.prompt, card.item.english)
                 } else {
                     XCTAssertEqual(card.prompt, card.item.polish)
@@ -260,6 +260,35 @@ import XCTest
         XCTAssertEqual(NativeFocusedAssessmentSummary.results(kind: .vocabulary, events: history)?.correct, 1)
         XCTAssertEqual(NativeFocusedAssessmentSummary.results(kind: .writtenRecall, events: history)?.correct, 0)
         XCTAssertEqual(NativeFocusedAssessmentSummary.results(kind: .writtenRecall, events: history)?.answered, 1)
+        XCTAssertNoThrow(try reopened.makeLocalExport())
+    }
+
+    func testSpokenRecallHasEnglishCueOnlyAndRecordedEvidence() throws {
+        let lesson = try vocabulary()
+        let item = try XCTUnwrap(lesson.items.first)
+        let card = try XCTUnwrap(queue(.spokenRecall, lesson: lesson, known: [item]).first)
+        XCTAssertEqual(card.prompt, item.english)
+        XCTAssertNil(card.correctOption)
+        XCTAssertTrue(card.options.isEmpty)
+        XCTAssertFalse(card.acceptsAnswer(item.polish))
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("learner.json")
+        let learner = LocalLearningStore(storageURL: url)
+        XCTAssertFalse(learner.recordAttempt(item: item, mode: .speak, understood: nil, evidence: .spokenRecall))
+        XCTAssertTrue(learner.confirmOpenBookIntroduction(item))
+        XCTAssertFalse(learner.recordAttempt(item: item, mode: .speak, understood: true, evidence: .spokenRecall))
+        XCTAssertTrue(learner.recordAttempt(item: item, mode: .speak, understood: nil, evidence: .spokenRecall))
+        let reopened = LocalLearningStore(storageURL: url)
+        let events = try XCTUnwrap(reopened.profile.practiceJournal?.events)
+        XCTAssertEqual(events.last?.outcome, .recorded)
+        XCTAssertEqual(events.last?.evidence, .spokenRecall)
+        XCTAssertNil(NativeFocusedAssessmentSummary.results(kind: .pronunciation, events: events))
+        let summary = try XCTUnwrap(NativeFocusedAssessmentSummary.results(kind: .spokenRecall, events: events))
+        XCTAssertEqual(summary.answered, 1)
+        XCTAssertNil(summary.latestCorrect)
+        XCTAssertEqual(summary.correct, 0)
+        XCTAssertNil(reopened.record(for: item, mode: .speak).objectiveCorrect)
         XCTAssertNoThrow(try reopened.makeLocalExport())
     }
 
