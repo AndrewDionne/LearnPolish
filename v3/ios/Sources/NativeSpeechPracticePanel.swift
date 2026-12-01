@@ -10,6 +10,9 @@ struct NativeSpeechPracticePanel: View {
     @Binding var feedback: NativeSpeechFeedback?
     // Optional focused-test observer; ordinary learning is unchanged.
     var onReviewPhase: ((UUID, Bool) -> Void)? = nil
+    // Focused tests reveal the answer only after the first usable take.
+    // They do not overwrite that take after its answer is visible.
+    var allowsRetake = true
     @EnvironmentObject private var reviewer: NativeOnDevicePronunciation
 
     private let latencyLog = Logger(subsystem: "PathToPolish", category: "PronunciationLatency")
@@ -21,7 +24,10 @@ struct NativeSpeechPracticePanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if audio.hasRecording && !audio.isRecording {
-                if busy {
+                if item.referenceReview == "practice_only" && audio.usableRecording {
+                    Text("Practice recording only; no recognition score for this reference.")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else if busy {
                     ProgressView("Reviewing your Polish pronunciation…")
                     if reviewer.preparationPhase != .ready {
                         Text("Preparing the on-device Polish model. The first preparation may need a public model download.")
@@ -38,9 +44,9 @@ struct NativeSpeechPracticePanel: View {
                         Text("Colours reflect recognized text, not calibrated sound accuracy.")
                             .font(.caption).foregroundStyle(.secondary)
                     case .inconclusive(let reason):
-                        Text(reason).font(.footnote).foregroundStyle(.secondary)
-                        Button("Try review again") { reviewRecording(allowRetry: true) }
-                            .buttonStyle(.bordered)
+                        Text(allowsRetake ? reason :
+                            "No reliable recognition result. Save the ungraded attempt or skip.")
+                            .font(.footnote).foregroundStyle(.secondary)
                     case .blend:
                         EmptyView()
                     }
@@ -61,7 +67,7 @@ struct NativeSpeechPracticePanel: View {
     }
 
     private func reviewRecording(allowRetry: Bool = false) {
-        guard !busy, audio.usableRecording,
+        guard item.referenceReview != "practice_only", !busy, audio.usableRecording,
               let take = audio.preparedRecognitionTake else { return }
         let generation = audio.takeGeneration
         guard attemptedGeneration != generation || allowRetry else { return }
