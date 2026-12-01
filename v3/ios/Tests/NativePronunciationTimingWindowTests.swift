@@ -24,6 +24,29 @@ final class NativePronunciationTimingWindowTests: XCTestCase {
         XCTAssertEqual(cold.scoredP95, 3200)
     }
 
+    func testRejectedTakesCountWithoutContaminatingRecognitionLatency() {
+        var window = NativePronunciationTimingWindow()
+        window.record(warmAtStop: true, elapsed: 0.8, outcome: .scored)
+        window.record(warmAtStop: true, elapsed: 0.02, outcome: .qualityRejected(.duration))
+        window.record(warmAtStop: true, elapsed: 0.01, outcome: .qualityRejected(.silence))
+        window.record(warmAtStop: true, elapsed: 0.03, outcome: .qualityRejected(.duration))
+        window.record(warmAtStop: true, elapsed: 0.01, outcome: .captureFailed)
+        window.record(warmAtStop: false, elapsed: 0.02, outcome: .qualityRejected(.clipping))
+        let warm = window.summary(warm: true)
+        XCTAssertEqual(warm.attempts, 5)
+        XCTAssertEqual(warm.scored, 1)
+        XCTAssertEqual(warm.qualityRejected, 3)
+        XCTAssertEqual(warm.captureFailed, 1)
+        XCTAssertEqual(warm.failed, 0)
+        XCTAssertEqual(warm.rejectionCounts, [.duration: 2, .silence: 1])
+        XCTAssertEqual(warm.scoredP50, 800)
+        XCTAssertEqual(warm.scoredP95, 800)
+        let cold = window.summary(warm: false)
+        XCTAssertEqual(cold.attempts, 1)
+        XCTAssertEqual(cold.rejectionCounts, [.clipping: 1])
+        XCTAssertNil(cold.scoredP50)
+    }
+
     func testBoundedWindowRejectsInvalidTimings() {
         var window = NativePronunciationTimingWindow()
         for value in [-1, Double.nan, Double.infinity, 3601] {
