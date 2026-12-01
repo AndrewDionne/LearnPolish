@@ -127,10 +127,13 @@ enum NativeFocusedAssessmentQueue {
     static func snapshot(kind: NativeFocusedAssessmentKind,
                          lessons: [Lesson], records: [String: PracticeRecord],
                          limit: Int = batchLimit,
-                         events: [NativePracticeEvent] = []) -> [NativeFocusedAssessmentCard] {
+                         events: [NativePracticeEvent] = [],
+                         allowedIDs: Set<String>? = nil,
+                         targetIDs: Set<String>? = nil) -> [NativeFocusedAssessmentCard] {
         guard limit > 0 else { return [] }
         var sourceIDs = Set<String>()
-        let known = lessons.filter { $0.kind == "vocabulary" }.flatMap(\.items).filter {
+        let known = lessons.filter { $0.kind == "vocabulary" && $0.availableModes.contains(kind.mode) }.flatMap(\.items).filter {
+            (allowedIDs?.contains($0.id) ?? true) &&
             NativeExercisePlan.introduced($0, records: records) &&
             !$0.polish.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
             !$0.english.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
@@ -157,7 +160,8 @@ enum NativeFocusedAssessmentQueue {
         }
         let history = NativeFocusedAssessmentSummary.byItem(kind: kind, events: events)
         let candidates = eligible.enumerated().filter {
-            kind != .listening || $0.element.audio != nil
+            (targetIDs?.contains($0.element.id) ?? true) &&
+            (kind != .listening || $0.element.audio != nil)
         }.sorted { a, b in
             let ah = history[a.element.id], bh = history[b.element.id]
             let am = ah?.latestCorrect == false
