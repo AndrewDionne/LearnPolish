@@ -12,7 +12,7 @@ from pathlib import PurePosixPath
 import tarfile
 
 from dictionary_coverage import normalize
-from whistle_cross_recording import clip_key, digest, MAX_SPLIT_BYTES
+from whistle_cross_recording import clip_key, digest, MAX_SPLIT_BYTES, MAX_ARCHIVE_BYTES, MAX_CLIP_BYTES
 from ctc_sequence import sequence_log_probability
 
 CONTRASTS = (
@@ -24,12 +24,13 @@ CONTRASTS = (
     ("p", "b"), ("t̪", "d̪"), ("k", "ɡ"), ("f", "v"),
     ("m", "n̪"), ("n̪", "ɲ"), ("ɛ", "a")
 )
+PRIORITY_CONTRASTS = CONTRASTS[:15]
 CAP = 6
 MIN_PER_SIDE = 3
 MAX_PAIRS = 24
 
 
-def select_pairs(entries, speaker_support, excluded_words, allowed_phones):
+def select_pairs(entries, speaker_support, excluded_words, allowed_phones, *, contrasts=CONTRASTS):
     # Index by unchanged phone context and substitution position. This
     # avoids a quadratic dictionary scan and excludes homophones/insertions.
     index = defaultdict(lambda: defaultdict(list))
@@ -44,7 +45,7 @@ def select_pairs(entries, speaker_support, excluded_words, allowed_phones):
             index[(phones[:pos], phones[pos+1:])][phone].append(word)
     candidates = defaultdict(list)
     for context, by_phone in index.items():
-        for a,b in CONTRASTS:
+        for a,b in contrasts:
             for left in by_phone.get(a, ()):
                 for right in by_phone.get(b, ()):
                     candidates[(a,b)].append((left,right))
@@ -57,7 +58,7 @@ def select_pairs(entries, speaker_support, excluded_words, allowed_phones):
     used=set()
     while len(result)<MAX_PAIRS:
         added=False
-        for key in CONTRASTS:
+        for key in contrasts:
             pairs=candidates[key]
             while pairs:
                 a,b=pairs.pop(0)
@@ -71,7 +72,27 @@ def select_pairs(entries, speaker_support, excluded_words, allowed_phones):
     return result
 
 
-def metadata(archive, entries, excluded_words, excluded_speakers, allowed_phones):
+def available_audio_keys(archive):
+    """Metadata-only archive scan; never extract files or inspect predictions."""
+    if not 0<archive.stat().st_size<=MAX_ARCHIVE_BYTES:
+        raise ValueError("Audio archive outside bounded size")
+    keys=set()
+    with tarfile.open(archive,"r|gz") as tar:
+        for member in tar:
+            path=PurePosixPath(member.name)
+            if (not member.isfile() or not 0<member.size<=MAX_CLIP_BYTES
+                    or path.suffix.lower() not in (".opus",".wav")):
+                continue
+            if path.stem in keys or len(keys)>=500_000:
+                raise ValueError("Duplicate/excess archive clip identities")
+            keys.add(path.stem)
+    return keys
+
+
+def metadata(archive, entries, excluded_words, excluded_speakers, allowed_phones,
+             *, split_name="test", contrasts=CONTRASTS, available_keys=None):
+    if split_name not in ("test","dev"):
+        raise ValueError("Unexpected research corpus split")
     if not 0<archive.stat().st_size<=MAX_SPLIT_BYTES:
         raise ValueError("Invalid metadata archive")
     records={}
@@ -79,7 +100,7 @@ def metadata(archive, entries, excluded_words, excluded_speakers, allowed_phones
     found=False
     with tarfile.open(archive,"r:gz") as tar:
         for member in tar:
-            if not member.isfile() or PurePosixPath(member.name).name!="test.csv": continue
+            if not member.isfile() or PurePosixPath(member.name).name!=split_name+".csv": continue
             if found or member.size>MAX_SPLIT_BYTES: raise ValueError("Unexpected metadata")
             found=True
             reader=csv.reader(io.TextIOWrapper(tar.extractfile(member),encoding="utf-8-sig"))
@@ -97,11 +118,12 @@ def metadata(archive, entries, excluded_words, excluded_speakers, allowed_phones
                 phones=next(iter(variants))
                 if not 2<=len(phones)<=12 or not set(phones)<=allowed_phones: continue
                 key=clip_key(path)
+                if available_keys is not None and key not in available_keys: continue
                 if key in records or len(records)>=500_000: raise ValueError("Duplicate/excess metadata")
                 records[key]=(word,"contrast",speaker)
                 speakers[word].add(speaker)
-    if not found: raise ValueError("Missing test metadata")
-    pairs=select_pairs(entries,speakers,excluded_words,allowed_phones)
+    if not found: raise ValueError("Missing requested metadata split")
+    pairs=select_pairs(entries,speakers,excluded_words,allowed_phones,contrasts=contrasts)
     wanted={w for a,b,_ in pairs for w in (a,b)}
     return {k:v for k,v in records.items() if v[0] in wanted},pairs
 
