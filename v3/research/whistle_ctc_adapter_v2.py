@@ -93,6 +93,8 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for key in ("model-dir","cat-source","manifest","dictionary","splits","archive"):
         p.add_argument("--"+key,type=Path,required=True)
+    p.add_argument('--minimal-pairs', action='store_true',
+                   help='New disjoint lexical contrast evaluation; old reserve is not a new test')
     args=p.parse_args()
     import torch
     import torchaudio
@@ -101,6 +103,9 @@ def main():
     import torch.nn.functional as F
     from torch import nn
     torch.set_num_threads(2)
+    if args.minimal_pairs:
+        torch.manual_seed(SEED)
+        torch.use_deterministic_algorithms(True)
     manifest=json.loads(args.manifest.read_text())
     lesson_words={w for l in manifest["lessons"] for item in l["items"] for w in words(item["polish"])}
     entries=dictionary(args.dictionary.read_text(encoding="utf-8-sig"),upstream_mfa=True)
@@ -126,14 +131,44 @@ def main():
         raise ValueError("Prior cohort speaker leakage")
     if set(selected["reserved"])&set(sum(prior_words.values(),[])+list(PROMPTS+CONTRAST_PROMPTS)):
         raise ValueError("Prior cohort word leakage")
+    contrast_pairs=[]
+    if args.minimal_pairs:
+        from whistle_minimal_pairs import metadata as contrast_metadata, CAP
+        from whistle_cross_recording import metadata as prior_retrieval_metadata
+        # Reconstruct all prior sampled speaker identities privately,
+        # including W10 retrieval and the already-viewed W16 reserve.
+        prior_retrieval,_=cohort([args.archive],prior_retrieval_metadata(args.splits))
+        excluded_speakers=set().union(*prior_speakers.values())
+        excluded_speakers.update(s for pool in pools.values() for s in pool)
+        excluded_speakers.update(s for pool in prior_retrieval.values() for s in pool)
+        del prior_retrieval
+        excluded_words=set(sum(prior_words.values(),[])+sum(selected.values(),[]))
+        excluded_words.update(PROMPTS+CONTRAST_PROMPTS)
+        potential_phones={p for w in selected["development"] for p in targets[w]}
+        lookup,contrast_pairs=contrast_metadata(args.splits,entries,excluded_words,
+                                                excluded_speakers,potential_phones)
+        if not contrast_pairs:
+            print(json.dumps({**base,"status":"INSUFFICIENT_NEW_MINIMAL_PAIR_METADATA"}))
+            return
+        contrast_pools,counts=cohort([args.archive],lookup,caps={"contrast":CAP})
+        if any(s in excluded_speakers for pool in contrast_pools.values() for s in pool):
+            raise ValueError("New contrast speaker leakage")
+        selected["contrast"]=[w for a,b,_ in contrast_pairs for w in (a,b)]
+        if set(selected["contrast"])&excluded_words:
+            raise ValueError("New contrast lexical leakage")
+        pools.update(contrast_pools)
+        speaker_counts.update(counts)
     model=load_encoder(args.cat_source,json.loads((args.model_dir/"config.json").read_text()),
                        args.model_dir/"best-3.pt")
-    rows={s:[] for s in CAPS}
-    missing={s:0 for s in CAPS}
+    rows={s:[] for s in selected}
+    missing={s:0 for s in selected}
     verified=False
     with tempfile.TemporaryDirectory() as tmp:
         wav=Path(tmp)/"clip.wav"
-        for split in CAPS:
+        for split in rows:
+            # Already-viewed reserve is excluded from new evaluation; it
+            # contributes only to the identity exclusion above.
+            if args.minimal_pairs and split=='reserved': continue
             for word in selected[split]:
                 for _,suffix,data in pools[(word,split)].values():
                     path=Path(tmp)/("source"+suffix)
@@ -172,7 +207,7 @@ def main():
                     rows[split].append((word,z,h))
     support={s:{"recordings":len(part),"words":len({w for w,_,_ in part}),
                 "unusable_recordings":missing[s]} for s,part in rows.items()}
-    if any(support[s]["words"]<MINIMUM[s] for s in CAPS):
+    if any(support[s]["words"]<MINIMUM[s] for s in CAPS if not (args.minimal_pairs and s=="reserved")):
         print(json.dumps({**base,"status":"INSUFFICIENT_V2_FEATURES","support":support}))
         return
     train=rows["development"]
@@ -215,17 +250,25 @@ def main():
                 "exact_sequences":exact}
     candidates={}
     fitted={}
-    for name in CANDIDATES:
+    configurations = CANDIDATES if not args.minimal_pairs else (
+        'hidden_frame','hidden_linear','hidden_regularized')
+    for name in configurations:
         torch.manual_seed(SEED)
         rng=random.Random(SEED)
         feature,width=prepare(name)
-        adapter=nn.Sequential(nn.Linear(width,128),nn.ReLU(),nn.Dropout(0.1),
-                              nn.Linear(128,len(vocab)+1))
-        optimizer=torch.optim.AdamW(adapter.parameters(),lr=0.002)
+        epochs=25 if name=="hidden_regularized" else EPOCHS
+        if name=="hidden_linear":
+            adapter=nn.Sequential(nn.Dropout(0.20),nn.Linear(width,len(vocab)+1))
+        else:
+            adapter=nn.Sequential(nn.Linear(width,128),nn.ReLU(),
+                nn.Dropout(0.35 if name=="hidden_regularized" else 0.1),
+                nn.Linear(128,len(vocab)+1))
+        optimizer=torch.optim.AdamW(adapter.parameters(),lr=0.002,
+            weight_decay=0.05 if name=="hidden_regularized" else 0.01)
         order=list(range(len(train)))
         prepared=[(feature(r),ids(r[0])) for r in train]
         start=time.perf_counter()
-        for epoch in range(EPOCHS):
+        for epoch in range(epochs):
             adapter.train()
             rng.shuffle(order)
             for i in range(0,len(order),32):
@@ -242,16 +285,30 @@ def main():
                 nn.utils.clip_grad_norm_(adapter.parameters(),5)
                 optimizer.step()
         adapter.eval()
-        candidates[name]={"parameters":sum(p.numel() for p in adapter.parameters()),
+        candidates[name]={"parameters":sum(p.numel() for p in adapter.parameters()),"epochs":epochs,
                           "fit_ms":round((time.perf_counter()-start)*1000,2),
                           "development":evaluate(adapter,feature,train),
                           "validation":evaluate(adapter,feature,rows["validation"])}
         fitted[name]=(adapter,feature)
-    winner=min(CANDIDATES,key=lambda n:(candidates[n]["validation"]["edit_rate_including_unseen"],
+    winner=min(configurations,key=lambda n:(candidates[n]["validation"]["edit_rate_including_unseen"],
                                         candidates[n]["parameters"],n))
     # Exactly one selected configuration evaluated on reserve; no architecture
     # selection or thresholds derived from this final report.
     chosen,feature=fitted[winner]
+    if args.minimal_pairs:
+        from whistle_minimal_pairs import summarize
+        def predict(row):
+            with torch.no_grad():
+                return F.log_softmax(chosen(feature(row)),dim=-1).tolist()
+        evidence=summarize(contrast_pairs,rows['contrast'],ids,predict)
+        print(json.dumps({**base,'status':'NEW_MINIMAL_PAIR_RESEARCH_ONLY',
+            'speaker_disjoint_from_prior_sampled_cohorts':True,
+            'lexical_disjoint_from_prior_sampled_cohorts':True,
+            'speaker_counts':speaker_counts,'support':support,
+            'candidates':candidates,'selected_on_validation':winner,
+            'new_contrast_evidence':evidence,'weights_exported':False,
+            'original_tokenizer_recovered':False},ensure_ascii=False,allow_nan=False))
+        return
     reserved=evaluate(chosen,feature,rows["reserved"])
     print(json.dumps({**base,"status":"CTC_ADAPTER_V2_RESEARCH_ONLY",
         "speaker_disjoint":True,"lexical_disjoint":True,"reserve_disjoint_from_w15":True,
