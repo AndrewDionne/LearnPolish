@@ -31,7 +31,8 @@ struct NativeRecordingCompletionGate {
     @Published var message: String?
     private(set) var recordingStopUptime: TimeInterval?
     private(set) var modelWarmAtStop: Bool?
-    var modelReadyForTiming: (() -> Bool)?
+    private var modelReadyForTiming: (() -> Bool)?
+    private var onRejectedTake: ((NativePronunciationTimingWindow.Outcome, Bool, TimeInterval) -> Void)?
     private var preparedTake: NativePreparedPronunciationTake?
 
     /// In-memory only, bound to the currently usable microphone take.
@@ -97,6 +98,29 @@ struct NativeRecordingCompletionGate {
                 "Audio could not play. Check your output device and try again."
             onStarted?(success)
         }
+    }
+
+    /// A single entry point for every reviewable Speak route. Record-only
+    /// exercises never preload the recognizer or enter its diagnostic sample.
+    func requestPronunciationRecord(reviewer: NativeOnDevicePronunciation, eligible: Bool) {
+        guard !isRecording && !isStarting && !isPreparingRecording else { return }
+        modelReadyForTiming = nil
+        onRejectedTake = nil
+        if eligible {
+            reviewer.prewarmForPractice()
+            modelReadyForTiming = { [weak reviewer] in reviewer?.preparationPhase == .ready }
+            #if DEBUG
+            onRejectedTake = { [weak reviewer] outcome, warm, elapsed in
+                reviewer?.recordTiming(warmAtStop: warm, elapsed: elapsed, outcome: outcome)
+            }
+            #endif
+        }
+        requestRecord()
+    }
+
+    private func recordRejection(_ outcome: NativePronunciationTimingWindow.Outcome) {
+        guard let stopped = recordingStopUptime, let warm = modelWarmAtStop else { return }
+        onRejectedTake?(outcome, warm, max(0, ProcessInfo.processInfo.systemUptime - stopped))
     }
 
     func requestRecord() {
@@ -171,6 +195,7 @@ struct NativeRecordingCompletionGate {
             inspectRecording()
         } else {
             message = "No usable recording was captured. Please try again."
+            recordRejection(.captureFailed)
         }
     }
 
@@ -181,19 +206,29 @@ struct NativeRecordingCompletionGate {
         let expectedGeneration = takeGeneration
         let file = takeURL
         qualityTask = Task { @MainActor [weak self] in
-            let prepared = await Task.detached(priority: .userInitiated) { () -> (take: NativePreparedPronunciationTake?, failure: String?) in
+            let prepared = await Task.detached(priority: .userInitiated) { () -> (take: NativePreparedPronunciationTake?, failure: PronunciationAudioError?) in
                 do {
                     return (try PronunciationWave.prepareRecognition(fromRecording: file), nil)
                 } catch {
-                    return (nil, (error as? LocalizedError)?.errorDescription
-                        ?? PronunciationAudioError.unavailable.errorDescription)
+                    return (nil, error as? PronunciationAudioError ?? .unavailable)
                 }
             }.value
             guard let self, !Task.isCancelled,
                   self.takeGeneration == expectedGeneration else { return }
             self.preparedTake = prepared.take
             self.usableRecording = prepared.take != nil && prepared.failure == nil
-            self.message = prepared.failure
+            self.message = prepared.failure?.errorDescription
+            if let failure = prepared.failure {
+                let reason: NativePronunciationTimingWindow.Rejection
+                switch failure {
+                case .invalidLength: reason = .duration
+                case .silence: reason = .silence
+                case .clipping: reason = .clipping
+                case .invalidFormat: reason = .format
+                case .unavailable: reason = .unavailable
+                }
+                self.recordRejection(.qualityRejected(reason))
+            }
             self.isPreparingRecording = false
             self.qualityTask = nil
         }
@@ -202,6 +237,7 @@ struct NativeRecordingCompletionGate {
     func discard() {
         playbackGeneration = UUID()
         modelReadyForTiming = nil
+        onRejectedTake = nil
         recordingStopUptime = nil
         modelWarmAtStop = nil
         preparedTake = nil
