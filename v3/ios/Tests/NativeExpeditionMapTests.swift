@@ -152,4 +152,33 @@ import XCTest
         XCTAssertNil(paths.footprints["Łochów"])
     }
 
+    func testAuthoredRouteLegsPreserveAllStopsAndMilestones() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:dir) }
+        let learner = LocalLearningStore(storageURL:dir.appendingPathComponent("learner.json"))
+        let map = try XCTUnwrap(learner.learningExpeditionMap)
+        let journey = try XCTUnwrap(learner.unifiedJourney)
+        XCTAssertTrue(NativeExpeditionRoutePlan.legs(stops:[]).isEmpty)
+        for prefix in 0...35 {
+            let stops = map.stops(journey:journey,coveredPrefix:prefix)
+            let legs = NativeExpeditionRoutePlan.legs(stops:stops)
+            XCTAssertEqual(legs.count,8)
+            XCTAssertEqual(legs.map(\.number),Array(1...8))
+            XCTAssertEqual(legs.map(\.id),journey.chapters.map(\.id))
+            XCTAssertEqual(legs.flatMap(\.stops).map(\.id),journey.nodes.map(\.id))
+            XCTAssertEqual(legs.map { $0.stops.count },[3,5,5,7,4,4,4,3])
+            XCTAssertEqual(legs.compactMap { $0.milestone?.destination.name },
+                ["Radom","Kozienice","Warszawa","Płock","Ciechanów","Ostrołęka","Węgrów","Siedlce"])
+            XCTAssertEqual(legs.reduce(0) { $0 + $1.covered },prefix)
+            XCTAssertEqual(legs.first(where: { !$0.complete })?.stops.first(where: { !$0.complete })?.id,
+                stops.first(where: { !$0.complete })?.id)
+            XCTAssertEqual(legs.allSatisfy(\.complete),prefix == 35)
+        }
+        let review = NativeExpeditionRoutePlan.legs(stops:map.stops(journey:journey,coveredPrefix:12))
+        XCTAssertEqual(review[2].covered,4)
+        XCTAssertEqual(review[2].milestone?.destination.name,"Warszawa")
+        XCTAssertFalse(review[2].complete)
+        XCTAssertEqual(learner.expedition.totalXP,0)
+    }
+
 }
