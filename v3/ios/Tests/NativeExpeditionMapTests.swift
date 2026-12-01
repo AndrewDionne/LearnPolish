@@ -237,4 +237,46 @@ import XCTest
         XCTAssertEqual(learner.expedition.totalXP,0)
     }
 
+    func testWarsawFinalCorridorsAndSourceSafeCapstone() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:dir) }
+        let learner = LocalLearningStore(storageURL:dir.appendingPathComponent("learner.json"))
+        let map = try XCTUnwrap(learner.learningExpeditionMap)
+        let journey = try XCTUnwrap(learner.unifiedJourney)
+        XCTAssertTrue(map.validCorridors())
+        XCTAssertEqual(map.corridors.main.count,34)
+        XCTAssertEqual(map.corridors.branches.count,8)
+        XCTAssertTrue((map.corridors.main+map.corridors.branches).allSatisfy {
+            $0.kind == "road-derived" && $0.points.count > 2
+        })
+        XCTAssertEqual(map.corridors.main.last?.from,"Pruszków")
+        XCTAssertEqual(map.corridors.main.last?.to,"Warszawa")
+        XCTAssertEqual(map.destinations.map(\.nodeID),journey.nodes.map(\.id))
+        let expectedAnchors = ["Radom","Pionki","Grójec","Pruszków","Błonie","Maków Mazowiecki","Łochów","Mordy"]
+        XCTAssertEqual(map.branches.compactMap { branch in
+            map.destinations.first { $0.id == branch.anchorNodeID }?.name
+        },expectedAnchors)
+        let ids = Set(journey.nodes.flatMap(\.sourceIDs))
+        let last = try XCTUnwrap(journey.nodes.last?.id)
+        let kinds = NativeExpeditionReviewPlan.milestoneKinds(chapterID:"real-conversations")
+        let blocked = NativeExpeditionReviewPlan.cards(stops:map.stops(journey:journey,coveredPrefix:34),
+            anchorID:last,kinds:kinds,lessons:learner.lessons,records:[:],events:[],
+            explicitIntroductions:ids,limit:16,cumulative:true)
+        XCTAssertTrue(blocked.isEmpty)
+        let reached = map.stops(journey:journey,coveredPrefix:35)
+        let cards = NativeExpeditionReviewPlan.cards(stops:reached,
+            anchorID:last,kinds:kinds,lessons:learner.lessons,records:[:],events:[],
+            explicitIntroductions:ids,limit:16,cumulative:true)
+        XCTAssertFalse(cards.isEmpty)
+        XCTAssertLessThanOrEqual(cards.count,16)
+        XCTAssertEqual(Set(cards.map(\.id)).count,cards.count)
+        XCTAssertTrue(cards.allSatisfy { ids.contains($0.id) })
+        let unintroduced = NativeExpeditionReviewPlan.cards(stops:reached,
+            anchorID:last,kinds:kinds,lessons:learner.lessons,records:[:],events:[],
+            explicitIntroductions:[],limit:16,cumulative:true)
+        XCTAssertTrue(unintroduced.isEmpty)
+        XCTAssertEqual(learner.adaptiveJourneyCoveredCount,0)
+        XCTAssertEqual(learner.expedition.totalXP,0)
+    }
+
 }
