@@ -118,6 +118,15 @@ jobs:
           for (( i=0; i<N; i++ )); do
             curl --fail --location --retry 1 --max-time 300 --max-filesize 1200000000 "$BASE/opus/pl/test/audio/$i.tar.gz" -o "$RUNNER_TEMP/mswc/audio-$i.tar.gz"
           done
+      - name: Download one bounded unused validation shard for priority contrasts
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="https://huggingface.co/datasets/MLCommons/ml_spoken_words/resolve/$DATASET_REVISION/data/opus/pl/dev"
+          curl --fail --location --retry 1 --max-time 30 "$BASE/n_files.txt" -o "$RUNNER_TEMP/mswc/dev-n-files.txt"
+          N="$(tr -d '[:space:]' < "$RUNNER_TEMP/mswc/dev-n-files.txt")"
+          [[ "$N" =~ ^[1-9][0-9]*$ ]]
+          curl --fail --location --retry 1 --max-time 300 --max-filesize 1200000000 "$BASE/audio/0.tar.gz" -o "$RUNNER_TEMP/mswc/dev-0.tar.gz"
       - name: Acquire exact Polish encoder and pinned source
         shell: bash
         run: |
@@ -158,13 +167,13 @@ jobs:
           set -euo pipefail
           python v3/research/whistle_ctc_adapter.py --model-dir "$RUNNER_TEMP/whistle" --cat-source "$RUNNER_TEMP/cat-encoder" --manifest v2/frontend/public/generated/lessons.json --dictionary "$RUNNER_TEMP/polish.tsv" --splits "$RUNNER_TEMP/mswc/splits.tar.gz" --archive "$RUNNER_TEMP/mswc/audio-0.tar.gz" | tee "$RUNNER_TEMP/adapter-receipt.json"
           cat "$RUNNER_TEMP/adapter-receipt.json" >> "$GITHUB_STEP_SUMMARY"
-      - name: Compare regularized adapters and evaluate a new minimal-pair cohort
+      - name: Evaluate fixed W20 winner on unused priority contrast cohort
         shell: bash
         env:
           HF_HUB_OFFLINE: "1"
           TRANSFORMERS_OFFLINE: "1"
         run: |
           set -euo pipefail
-          python v3/research/whistle_ctc_adapter_v2.py --model-dir "$RUNNER_TEMP/whistle" --cat-source "$RUNNER_TEMP/cat-encoder" --manifest v2/frontend/public/generated/lessons.json --dictionary "$RUNNER_TEMP/polish.tsv" --splits "$RUNNER_TEMP/mswc/splits.tar.gz" --archive "$RUNNER_TEMP/mswc/audio-0.tar.gz" --minimal-pairs | tee "$RUNNER_TEMP/adapter-v2-receipt.json"
+          python v3/research/whistle_ctc_adapter_v2.py --model-dir "$RUNNER_TEMP/whistle" --cat-source "$RUNNER_TEMP/cat-encoder" --manifest v2/frontend/public/generated/lessons.json --dictionary "$RUNNER_TEMP/polish.tsv" --splits "$RUNNER_TEMP/mswc/splits.tar.gz" --archive "$RUNNER_TEMP/mswc/audio-0.tar.gz" --minimal-pairs --contrast-dev-archive "$RUNNER_TEMP/mswc/dev-0.tar.gz" | tee "$RUNNER_TEMP/adapter-v2-receipt.json"
           cat "$RUNNER_TEMP/adapter-v2-receipt.json" >> "$GITHUB_STEP_SUMMARY"
       # No clips, speaker IDs, model artifacts, or private data are uploaded.
