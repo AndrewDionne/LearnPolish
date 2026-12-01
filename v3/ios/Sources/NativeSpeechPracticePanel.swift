@@ -121,7 +121,7 @@ struct NativeSpeechPracticePanel: View {
                 // Run the explicit development comparison only AFTER normal
                 // feedback has been published, never on a manual retry.
                 if firstAttempt, !Task.isCancelled {
-                    reviewer.w23Shadow.submit(take: take)
+                    reviewer.w23Shadow.submit(take: take,item:item)
                 }
                 #endif
             }

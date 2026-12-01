@@ -8,6 +8,8 @@ on:
       - "v3/research/whistle_minimal_pairs.py"
       - "v3/research/whistle_counterfactual.py"
       - "v3/research/prepare_w23_local.sh"
+      - "v3/research/draft_phonetic_targets.py"
+      - "v3/research/phonetic_targets.py"
       - "v3/ios/Sources/NativeW23ParitySuite.swift"
       - "v3/ios/Sources/NativeW23AcousticEncoder.swift"
       - "v3/ios/scripts/NativeW23ParityProbe.swift"
@@ -90,6 +92,8 @@ jobs:
         run: |
           bash v3/research/research_scope.sh \
             'v3/research/prepare_w23_local.sh' \
+            'v3/research/draft_phonetic_targets.py' \
+            'v3/research/phonetic_targets.py' \
             'v3/ios/Sources/NativeW23ParitySuite.swift' \
             'v3/ios/Sources/NativeW23AcousticEncoder.swift' \
             'v3/ios/Sources/NativeAcousticEncoder.swift' \

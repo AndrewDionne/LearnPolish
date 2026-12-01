@@ -73,6 +73,9 @@ swiftc -O -swift-version 5 -D PTP_RESEARCH_CLI -parse-as-library \
 "$P" - "$OUT" "$(git rev-parse HEAD)" <<'PYTHON'
 import hashlib,json,sys
 from pathlib import Path
+sys.path.insert(0,"v3/research")
+from draft_phonetic_targets import generate
+from dictionary_coverage import dictionary
 out=Path(sys.argv[1])
 def receipt(name,status):
     for line in (out/name).read_text().splitlines():
@@ -90,7 +93,17 @@ assert (out/"WhistleW23.mlpackage").is_dir()
 native=receipt("native-w23-receipt.json","NATIVE_W23_PUBLIC_PCM_PARITY_PASS")
 assert native["adapterSHA256"]==digest and native["classes"]==converted["classes"]
 assert native["runtime"]=="macOS" and len(native["rows"])==13 and native["compute"]=="cpu"
-summary={"status":"W23_LOCAL_PRODUCT_CANDIDATE_PREPARED","source_commit":sys.argv[2],
+raw=(out/"inputs/polish.tsv").read_bytes()
+dict_digest=hashlib.sha256(raw).hexdigest()
+manifest=json.loads(Path("v2/frontend/public/generated/lessons.json").read_text())
+targets,report=generate(manifest,dictionary(raw.decode("utf-8-sig"),upstream_mfa=True))
+target_data=json.dumps({"schema":1,"adapter_sha256":digest,"dictionary_sha256":dict_digest,
+                        "document":targets},ensure_ascii=False,allow_nan=False,separators=(",",":")).encode()
+assert 0<len(target_data)<=4_000_000 and report["native_reviewed"]==0
+(out/"w23-draft-targets.json").write_bytes(target_data)
+summary={"status":"W23_LOCAL_PRODUCT_CANDIDATE_PREPARED",
+         "draft_target_sha256":hashlib.sha256(target_data).hexdigest(),
+         "draft_targets":len(targets["targets"]),"native_reviewed_targets":0,"source_commit":sys.argv[2],
          "adapter_sha256":digest,"classes":converted["classes"],
          "package_bytes":converted["package_bytes"],"conversion_probes":len(converted["probes"]),
          "max_abs_delta":max(row["max_abs_delta"] for row in converted["probes"]),
@@ -101,6 +114,6 @@ summary={"status":"W23_LOCAL_PRODUCT_CANDIDATE_PREPARED","source_commit":sys.arg
 (out/"receipt.json").write_text(json.dumps(summary,indent=2)+"\n")
 print(json.dumps(summary))
 PYTHON
-echo "Local preparation passed. Copy WhistleW23.mlpackage and w23-public-fixtures.json into a private iPhone Files folder for the DEBUG benchmark and comparison."
+echo "Local preparation passed. Copy WhistleW23.mlpackage, w23-public-fixtures.json, w23-draft-targets.json and receipt.json into a private iPhone Files folder for the DEBUG benchmark and comparison."
 echo "Adapter SHA-256 and exact candidate receipt: $OUT/receipt.json"
 echo "No learner grading, upload or distribution is authorized by this receipt."

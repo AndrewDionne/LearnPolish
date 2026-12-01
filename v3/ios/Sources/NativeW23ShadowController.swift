@@ -1,6 +1,7 @@
 #if DEBUG
 import Foundation
 import CoreML
+import CryptoKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -9,10 +10,12 @@ import UniformTypeIdentifiers
 private actor NativeW23ShadowRuntime {
     let encoder: NativeW23AcousticEncoder
     let compiledURL: URL
+    private let targets: [String:NativeAcousticTarget]
 
-    private init(encoder: NativeW23AcousticEncoder, compiledURL: URL) {
+    private init(encoder: NativeW23AcousticEncoder, compiledURL: URL, targets: [String:NativeAcousticTarget]) {
         self.encoder = encoder
         self.compiledURL = compiledURL
+        self.targets = targets
     }
 
     deinit { try? FileManager.default.removeItem(at: compiledURL) }
@@ -28,19 +31,66 @@ private actor NativeW23ShadowRuntime {
             try Task.checkCancellation()
             let encoder = try NativeW23AcousticEncoder(compiledModelURL: compiled,
                                                        expectedAdapterDigest: digest)
-            return NativeW23ShadowRuntime(encoder: encoder, compiledURL: compiled)
+            let targets = try loadTargets(folder: folder, identity: encoder.identity)
+            return NativeW23ShadowRuntime(encoder: encoder, compiledURL: compiled, targets: targets)
         } catch {
             try? FileManager.default.removeItem(at: compiled)
             throw error
         }
     }
 
-    func measure(_ pcm16: [Int16]) async throws -> Int {
+    private struct TargetReceipt: Decodable {
+        let adapter_sha256: String
+        let draft_target_sha256: String
+        let native_reviewed_targets: Int
+        let production_enabled: Bool
+    }
+
+    private static func loadTargets(folder: URL, identity: NativeW23AdapterIdentity) throws -> [String:NativeAcousticTarget] {
+        let url = folder.appendingPathComponent("w23-draft-targets.json")
+        guard FileManager.default.fileExists(atPath:url.path) else { return [:] }
+        let receiptURL = folder.appendingPathComponent("receipt.json")
+        func bounded(_ path:URL, maximum:Int) throws -> Data {
+            let info = try path.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey])
+            guard info.isRegularFile == true, info.isSymbolicLink != true,
+                  let size = info.fileSize, (1...maximum).contains(size) else {
+                throw NativeAcousticParitySuite.Failure("Invalid local W23 target file")
+            }
+            let data = try Data(contentsOf:path)
+            guard (1...maximum).contains(data.count) else {
+                throw NativeAcousticParitySuite.Failure("Invalid local W23 target file size")
+            }
+            return data
+        }
+        let receipt = try JSONDecoder().decode(TargetReceipt.self,from:bounded(receiptURL,maximum:16_384))
+        let data = try bounded(url,maximum:4_000_000)
+        let hash = SHA256.hash(data:data).map { String(format:"%02x",$0) }.joined()
+        guard receipt.adapter_sha256 == identity.adapterDigest,
+              receipt.draft_target_sha256 == hash, receipt.native_reviewed_targets == 0,
+              !receipt.production_enabled,
+              let targets = NativeW23DraftTargetDocument.decode(data,identity:identity) else {
+            throw NativeAcousticParitySuite.Failure("W23 draft mapping does not match local receipt")
+        }
+        return targets
+    }
+
+    struct Measurement: Sendable {
+        let milliseconds: Int
+        let draft: NativeW23DraftEvidence?
+    }
+
+    func measure(_ pcm16: [Int16], item: LessonItem) async throws -> Measurement {
         let evidence = try await encoder.evaluate(pcm16: pcm16)
         try Task.checkCancellation()
-        // Only elapsed duration crosses the runtime boundary. No logits,
-        // word ID, audio, transcript, or claimed pronunciation quality.
-        return Int((evidence.frontendMilliseconds + evidence.inferenceMilliseconds).rounded())
+        let draft = targets[item.id].flatMap {
+            NativeW23DraftEvidence.evaluate(target:$0,item:item,identity:encoder.identity,
+                frames:evidence.logProbabilities)
+        }
+        try Task.checkCancellation()
+        // Only timing and optional latest uncalibrated draft summary cross
+        // the boundary; no raw frames, audio or recognition transcript.
+        return .init(milliseconds:Int((evidence.frontendMilliseconds+evidence.inferenceMilliseconds).rounded()),
+                     draft:draft)
     }
 }
 
@@ -70,6 +120,7 @@ struct NativeW23ShadowTimings: Equatable {
     @Published private(set) var enabled = false
     @Published private(set) var busy = false
     @Published private(set) var timings = NativeW23ShadowTimings()
+    @Published private(set) var latestDraft: NativeW23DraftEvidence?
     @Published private(set) var message: String?
     private var runtime: NativeW23ShadowRuntime?
     private var generation = UUID()
@@ -116,21 +167,24 @@ struct NativeW23ShadowTimings: Equatable {
         loading = false
         enabled = false
         timings = NativeW23ShadowTimings()
+        latestDraft = nil
         message = nil
     }
 
-    func submit(take: NativePreparedPronunciationTake) {
+    func submit(take: NativePreparedPronunciationTake, item: LessonItem) {
         guard enabled, let runtime else { return }
         guard takeTask == nil else { timings.recordBusySkip(); return }
         let token = generation
+        latestDraft = nil
         busy = true
         // Share the already prepared PCM value. No extra conversion or file read.
         takeTask = Task(priority: .utility) { @MainActor in
             defer { busy = false; takeTask = nil }
             do {
-                let ms = try await runtime.measure(take.pcm16)
+                let measurement = try await runtime.measure(take.pcm16,item:item)
                 guard !Task.isCancelled, generation == token, enabled else { return }
-                timings.record(milliseconds: ms)
+                timings.record(milliseconds:measurement.milliseconds)
+                latestDraft = measurement.draft
             } catch {
                 guard !Task.isCancelled, generation == token, enabled else { return }
                 timings.recordFailure()
@@ -148,14 +202,14 @@ struct NativeW23ShadowScreen: View {
     var body: some View {
         Form {
             Section("Private development comparison") {
-                Text("If enabled, the next normal Speak recordings are also evaluated locally by the experimental acoustic model after recognition feedback. Only timing and success counts are retained in memory. No grade changes, audio retention or upload. Use only your own consenting practice takes.")
+                Text("If enabled, the next normal Speak recordings are also evaluated locally by the experimental acoustic model after recognition feedback. Only timing, success counts and the latest optional uncalibrated draft evidence are retained in memory. No grade changes, audio retention or upload. Use only your own consenting practice takes.")
                     .font(.footnote).foregroundStyle(.secondary)
                 if !controller.enabled && !controller.loading {
                     TextField("Adapter SHA-256", text: $digest)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                     Button("Choose model folder and enable") { choosing = true }
                         .disabled(digest.utf8.count != 64 || controller.busy)
-                    Text("Choose the folder containing WhistleW23.mlpackage, prepared locally from the pinned candidate.")
+                    Text("Choose the local WhistleW23.mlpackage folder. Include the optional w23-draft-targets.json and matching receipt.json to inspect draft sound evidence.")
                         .font(.caption).foregroundStyle(.secondary)
                 } else {
                     if controller.loading { ProgressView("Compiling local candidate…") }
@@ -166,6 +220,26 @@ struct NativeW23ShadowScreen: View {
                 if let selectionError { Text(selectionError).foregroundStyle(.secondary) }
             }
             if controller.enabled {
+                if let draft = controller.latestDraft {
+                    Section("Latest take · draft evidence only") {
+                        Text(draft.sourceText).font(.title2.weight(.semibold))
+                        Text("Raw model log-probability margins, not grades or validated corrections. All supported draft variants are shown.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                        ForEach(draft.variants.indices,id:\.self) { i in
+                            let variant = draft.variants[i]
+                            DisclosureGroup("Variant \(i+1)") {
+                                ForEach(draft.segments.indices,id:\.self) { j in
+                                    if let margin = variant.segmentMeanMargins[j] {
+                                        LabeledContent(draft.segments[j],value:String(format:"%+.3f",margin))
+                                    }
+                                }
+                                ForEach(variant.phones.indices,id:\.self) { j in
+                                    LabeledContent("/"+variant.phones[j].token+"/",value:String(format:"%+.3f",variant.phones[j].meanCompetitorMargin))
+                                }
+                            }
+                        }
+                    }
+                }
                 Section("Real practice runtime") {
                     LabeledContent("Completed (latest 40)", value: String(controller.timings.values.count))
                     LabeledContent("Failed", value: String(controller.timings.failed))
