@@ -95,7 +95,11 @@ def main():
         p.add_argument("--"+key,type=Path,required=True)
     p.add_argument('--minimal-pairs', action='store_true',
                    help='New disjoint lexical contrast evaluation; old reserve is not a new test')
+    p.add_argument('--contrast-dev-archive', type=Path,
+                   help='Evaluate fixed W20 winner on a new public dev shard, excluding W20 samples')
     args=p.parse_args()
+    if args.contrast_dev_archive and not args.minimal_pairs:
+        p.error('--contrast-dev-archive requires --minimal-pairs')
     import torch
     import torchaudio
     import numpy as np
@@ -151,6 +155,22 @@ def main():
             print(json.dumps({**base,"status":"INSUFFICIENT_NEW_MINIMAL_PAIR_METADATA"}))
             return
         contrast_pools,counts=cohort([args.archive],lookup,caps={"contrast":CAP})
+        if args.contrast_dev_archive:
+            # Reconstruct and exclude every W20 selected word and speaker,
+            # including unused/under-supported selected recordings.
+            excluded_words.update(w for a,b,_ in contrast_pairs for w in (a,b))
+            excluded_speakers.update(s for pool in contrast_pools.values() for s in pool)
+            from whistle_minimal_pairs import available_audio_keys, PRIORITY_CONTRASTS
+            available=available_audio_keys(args.contrast_dev_archive)
+            lookup,contrast_pairs=contrast_metadata(args.splits,entries,excluded_words,
+                excluded_speakers,potential_phones,split_name="dev",
+                contrasts=PRIORITY_CONTRASTS,available_keys=available)
+            if not contrast_pairs:
+                print(json.dumps({**base,"status":"INSUFFICIENT_NEW_PRIORITY_CONTRAST_METADATA",
+                    "available_archive_clips":len(available),
+                    "dev_archive_sha256":sha(args.contrast_dev_archive)}))
+                return
+            contrast_pools,counts=cohort([args.contrast_dev_archive],lookup,caps={"contrast":CAP})
         if any(s in excluded_speakers for pool in contrast_pools.values() for s in pool):
             raise ValueError("New contrast speaker leakage")
         selected["contrast"]=[w for a,b,_ in contrast_pairs for w in (a,b)]
@@ -250,8 +270,9 @@ def main():
                 "exact_sequences":exact}
     candidates={}
     fitted={}
-    configurations = CANDIDATES if not args.minimal_pairs else (
-        'hidden_frame','hidden_linear','hidden_regularized')
+    configurations = (("hidden_frame",) if args.contrast_dev_archive else
+        CANDIDATES if not args.minimal_pairs else
+        ('hidden_frame','hidden_linear','hidden_regularized'))
     for name in configurations:
         torch.manual_seed(SEED)
         rng=random.Random(SEED)
@@ -303,6 +324,9 @@ def main():
         evidence=summarize(contrast_pairs,rows['contrast'],ids,predict)
         print(json.dumps({**base,'status':'NEW_MINIMAL_PAIR_RESEARCH_ONLY',
             'speaker_disjoint_from_prior_sampled_cohorts':True,
+            'contrast_split':'dev' if args.contrast_dev_archive else 'test',
+            'excluded_w20':bool(args.contrast_dev_archive),
+            'dev_archive_sha256':sha(args.contrast_dev_archive) if args.contrast_dev_archive else None,
             'lexical_disjoint_from_prior_sampled_cohorts':True,
             'speaker_counts':speaker_counts,'support':support,
             'candidates':candidates,'selected_on_validation':winner,
