@@ -105,4 +105,59 @@ import XCTest
         XCTAssertLessThanOrEqual(result[key]!.date, now)
     }
 
+    func testMissBecomesOpenBookReinforcementThenIndependentRetest() throws {
+        let lesson = try XCTUnwrap(CatalogLoader.load().first { $0.id == "numbers_1-20" })
+        let items = Array(lesson.items.prefix(4))
+        let ids = Set(items.map(\.id))
+        let target = try XCTUnwrap(items.first)
+        let wrong = event(target.id, .listening, false, -1000)
+        let key = NativeAdaptiveJourneyPlan.SkillKey(itemID: target.id, kind: .listening)
+        let offered = NativeAdaptiveJourneyPlan.snapshot(lessons: [lesson], records: [:],
+            events: [wrong], allowedIDs: ids, now: now, explicitIntroductions: ids)
+        let remedial = try XCTUnwrap(offered.first { $0.id == target.id })
+        XCTAssertEqual(remedial.kind, .listening)
+        XCTAssertEqual(remedial.remedialMissID, wrong.id)
+        let studies = [wrong.id.uuidString: now]
+        let immediate = NativeAdaptiveJourneyPlan.dueStates(events: [wrong],
+            allowedIDs: ids, now: now, remedialStudies: studies)
+        XCTAssertGreaterThan(try XCTUnwrap(immediate[key]).date, now)
+        XCTAssertNil(immediate[key]?.remedialMissID)
+        let later = NativeAdaptiveJourneyPlan.snapshot(lessons: [lesson], records: [:],
+            events: [wrong], allowedIDs: ids, now: now.addingTimeInterval(901),
+            explicitIntroductions: ids, remedialStudies: studies)
+        let retest = try XCTUnwrap(later.first { $0.id == target.id })
+        XCTAssertEqual(retest.kind, .listening)
+        XCTAssertNil(retest.remedialMissID)
+        XCTAssertTrue(NativeAdaptiveRemediation.valid(studies, events: [wrong]))
+        XCTAssertFalse(NativeAdaptiveRemediation.valid(studies, events: []))
+        XCTAssertFalse(NativeAdaptiveRemediation.valid([wrong.id.uuidString: wrong.at.addingTimeInterval(-1)], events: [wrong]))
+    }
+
+    func testConfirmedRemedialStudyPersistsWithoutAnAnswerOrXP() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("learner.json")
+        let learner = LocalLearningStore(storageURL: url)
+        let item = try XCTUnwrap(learner.lessons.first { $0.id == "numbers_1-20" }?.items.first)
+        XCTAssertTrue(learner.confirmOpenBookIntroduction(item))
+        XCTAssertTrue(learner.recordAttempt(item: item, mode: .listen, understood: false, evidence: .listeningRecall))
+        let miss = try XCTUnwrap(learner.profile.practiceJournal?.events.last)
+        let attempts = learner.attempts
+        let xp = learner.expedition.totalXP
+        let card = NativeFocusedAssessmentCard(item: item, kind: .listening,
+            options: [], remedialMissID: miss.id)
+        let wrongKind = NativeFocusedAssessmentCard(item: item, kind: .reading,
+            options: [], remedialMissID: miss.id)
+        XCTAssertFalse(learner.confirmAdaptiveRemedialStudy(wrongKind))
+        XCTAssertTrue(learner.confirmAdaptiveRemedialStudy(card))
+        let reopened = LocalLearningStore(storageURL: url)
+        XCTAssertNotNil(reopened.profile.adaptiveRemedialStudies?[miss.id.uuidString])
+        XCTAssertEqual(reopened.attempts, attempts)
+        XCTAssertEqual(reopened.expedition.totalXP, xp)
+        XCTAssertEqual(reopened.record(for: item, mode: .listen).objectiveCorrect, 0)
+        XCTAssertNoThrow(try reopened.makeLocalExport())
+        XCTAssertTrue(reopened.recordAttempt(item: item, mode: .listen, understood: true, evidence: .listeningRecall))
+        XCTAssertFalse(reopened.confirmAdaptiveRemedialStudy(card))
+    }
+
 }

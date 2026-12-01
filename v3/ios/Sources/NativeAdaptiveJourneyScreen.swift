@@ -41,6 +41,9 @@ struct NativeAdaptiveJourneyScreen: View {
                 }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
+                        if card.remedialMissID != nil {
+                            remedialStudy(card)
+                        } else {
                         Text(card.kind.instruction).font(.headline)
                         if let prompt = card.prompt {
                             Text(prompt).font(.largeTitle.weight(.semibold))
@@ -90,6 +93,7 @@ struct NativeAdaptiveJourneyScreen: View {
                                 .buttonStyle(.bordered)
                             }
                         }
+                        }
                         if let message = audio.message {
                             Text(message).font(.footnote).foregroundStyle(.secondary)
                         }
@@ -102,8 +106,17 @@ struct NativeAdaptiveJourneyScreen: View {
                 }
                 HStack {
                     Spacer()
-                    Button(selected == nil ? "Skip" : "Continue") { advance() }
+                    if card.remedialMissID != nil {
+                        Button("Skip") { advance() }
+                            .buttonStyle(.bordered)
+                        Button("Continue") {
+                            if learner.confirmAdaptiveRemedialStudy(card) { advance() }
+                        }
                         .buttonStyle(.borderedProminent)
+                    } else {
+                        Button(selected == nil ? "Skip" : "Continue") { advance() }
+                            .buttonStyle(.borderedProminent)
+                    }
                 }
             } else if cards == nil {
                 ProgressView()
@@ -123,7 +136,8 @@ struct NativeAdaptiveJourneyScreen: View {
             let planned = preparedCards ?? learner.adaptiveInsertionCards(inline: onCompletion != nil)
             if !planned.isEmpty && learner.markAdaptiveInsertionPresented() {
                 cards = planned.map {
-                    NativeFocusedAssessmentCard(item: $0.item, kind: $0.kind, options: $0.options.shuffled())
+                    NativeFocusedAssessmentCard(item: $0.item, kind: $0.kind,
+                        options: $0.options.shuffled(), remedialMissID: $0.remedialMissID)
                 }
             } else {
                 cards = []
@@ -136,8 +150,23 @@ struct NativeAdaptiveJourneyScreen: View {
         }
     }
 
+    @ViewBuilder private func remedialStudy(_ card: NativeFocusedAssessmentCard) -> some View {
+        Text("Review a familiar word").font(.headline)
+        Text(card.item.polish).font(.largeTitle.weight(.semibold))
+        Text(card.item.english).font(.title2).foregroundStyle(.secondary)
+        if let guide = card.item.pronunciation, !guide.isEmpty {
+            Text(guide).font(.caption).foregroundStyle(.secondary)
+        }
+        if card.item.audio != nil {
+            Button { audio.playReference(card.item, rate: 1) } label: {
+                Label("Hear Polish", systemImage: "play.circle.fill")
+            }
+            .buttonStyle(.borderedProminent)
+        }
+    }
+
     private func submit(_ option: String, card: NativeFocusedAssessmentCard) {
-        guard selected == nil, current?.id == card.id, card.options.contains(option),
+        guard card.remedialMissID == nil, selected == nil, current?.id == card.id, card.options.contains(option),
               let correct = card.correctOption, let evidence = card.kind.evidence,
               card.kind != .listening || heard else { return }
         NativePracticeSubmission.commit(store: learner, item: card.item, mode: card.kind.mode,

@@ -30,6 +30,8 @@ struct LocalProgressArchive: Codable {
               profile.records.count <= 100_000,
               (profile.openBookIntroductions?.count ?? 0) <= 482,
               profile.adaptiveLastInsertionAt?.timeIntervalSince1970.isFinite ?? true,
+              NativeAdaptiveRemediation.valid(profile.adaptiveRemedialStudies,
+                  events: profile.practiceJournal?.events ?? [], latest: exportedAt.addingTimeInterval(300)),
               profile.openBookIntroductions?.allSatisfy({
                   !$0.key.isEmpty && $0.key.count <= 180 && $0.value.timeIntervalSince1970.isFinite
               }) ?? true,

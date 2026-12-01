@@ -34,7 +34,9 @@ enum LocalRestoreValidation {
             lessons: lessons, latest: archive.exportedAt.addingTimeInterval(300)),
             profile.adaptiveLastInsertionAt.map({
                 $0.timeIntervalSince1970.isFinite && $0 <= archive.exportedAt.addingTimeInterval(300)
-            }) ?? true else {
+            }) ?? true,
+            NativeAdaptiveRemediation.valid(profile.adaptiveRemedialStudies,
+                events: profile.practiceJournal?.events ?? [], latest: archive.exportedAt.addingTimeInterval(300)) else {
             throw LocalProgressArchiveError.invalid
         }
         if let id = profile.lastLessonID, byLesson[id] == nil {

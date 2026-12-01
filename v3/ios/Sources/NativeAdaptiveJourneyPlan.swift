@@ -17,6 +17,7 @@ enum NativeAdaptiveJourneyPlan {
         let date: Date
         let missed: Bool
         let neverTested: Bool
+        var remedialMissID: UUID? = nil
     }
 
     /// Introduction completion is separate from objective proficiency.
@@ -68,10 +69,11 @@ enum NativeAdaptiveJourneyPlan {
     /// short elapsed interval; a skip/recording is not a failed answer.
     static func dueStates(events: [NativePracticeEvent],
                           allowedIDs: Set<String>, now: Date,
-                          exposureTimes: [String: Date] = [:]) -> [SkillKey: Due] {
+                          exposureTimes: [String: Date] = [:],
+                          remedialStudies: [String: Date] = [:]) -> [SkillKey: Due] {
         let ordered = events.filter { $0.at <= now }.sorted(by: NativePracticeJournal.eventOrder)
         var streaks = [SkillKey: Int]()
-        var latest = [SkillKey: (index: Int, date: Date, missed: Bool)]()
+        var latest = [SkillKey: (index: Int, date: Date, missed: Bool, id: UUID)]()
         for (index, event) in ordered.enumerated() {
             guard allowedIDs.contains(event.itemID),
                   let kind = objectiveKinds.first(where: { $0.evidence == event.evidence && $0.mode == event.mode }),
@@ -79,20 +81,29 @@ enum NativeAdaptiveJourneyPlan {
             let key = SkillKey(itemID: event.itemID, kind: kind)
             let success = event.outcome == .understood
             streaks[key] = success ? min((streaks[key] ?? 0) + 1, intervals.count) : 0
-            latest[key] = (index, event.at, !success)
+            latest[key] = (index, event.at, !success, event.id)
         }
         var result = [SkillKey: Due]()
         for (key, entry) in latest {
             if entry.missed {
+                // After a miss, insert open-book reinforcement once; after
+                // confirmed study, space the independent retest from study
+                // rather than from the original wrong answer.
+                let studied = remedialStudies[entry.id.uuidString].flatMap {
+                    ($0 >= entry.date && $0 <= now) ? $0 : nil
+                }
+                let anchor = studied ?? entry.date
                 var intervening = Set(ordered.suffix(from: entry.index + 1).filter {
-                    $0.itemID != key.itemID && allowedIDs.contains($0.itemID)
+                    $0.itemID != key.itemID && allowedIDs.contains($0.itemID) &&
+                    (studied == nil || $0.at > anchor)
                 }.map(\.itemID))
                 intervening.formUnion(exposureTimes.filter {
                     $0.key != key.itemID && allowedIDs.contains($0.key) &&
-                    $0.value > entry.date && $0.value <= now
+                    $0.value > anchor && $0.value <= now
                 }.keys)
-                let eligible = intervening.count >= 2 ? entry.date : entry.date.addingTimeInterval(retryDelay)
-                result[key] = Due(date: eligible, missed: true, neverTested: false)
+                let eligible = intervening.count >= 2 ? anchor : anchor.addingTimeInterval(retryDelay)
+                result[key] = Due(date: eligible, missed: true, neverTested: false,
+                                  remedialMissID: studied == nil ? entry.id : nil)
             } else {
                 let level = max(1, streaks[key] ?? 1)
                 result[key] = Due(date: entry.date.addingTimeInterval(Double(intervals[level - 1]) * 86_400),
@@ -174,9 +185,10 @@ enum NativeAdaptiveJourneyPlan {
     static func snapshot(lessons: [Lesson], records: [String: PracticeRecord],
                          events: [NativePracticeEvent], allowedIDs: Set<String>,
                          now: Date, explicitIntroductions: Set<String> = [],
-                         exposureTimes: [String: Date] = [:]) -> [NativeFocusedAssessmentCard] {
+                         exposureTimes: [String: Date] = [:],
+                         remedialStudies: [String: Date] = [:]) -> [NativeFocusedAssessmentCard] {
         let states = dueStates(events: events, allowedIDs: allowedIDs, now: now,
-                               exposureTimes: exposureTimes)
+                               exposureTimes: exposureTimes, remedialStudies: remedialStudies)
         let limit = insertionLimit(events: events, allowedIDs: allowedIDs, now: now)
         var candidates: [(card: NativeFocusedAssessmentCard, due: Due, order: Int)] = []
         for (order, kind) in objectiveKinds.enumerated() {
@@ -191,7 +203,9 @@ enum NativeAdaptiveJourneyPlan {
             for card in cards {
                 let due = states[SkillKey(itemID: card.id, kind: kind)] ??
                     Due(date: .distantPast, missed: false, neverTested: true)
-                candidates.append((card, due, order))
+                var presentation = card
+                presentation.remedialMissID = due.remedialMissID
+                candidates.append((presentation, due, order))
             }
         }
         let ranked = candidates.sorted { a, b in

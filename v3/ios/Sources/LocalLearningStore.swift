@@ -61,6 +61,8 @@ struct LocalLearner: Codable {
     var openBookIntroductions: [String: Date]?
     // Last *presented* adaptive batch, even when skipped. No grade or XP.
     var adaptiveLastInsertionAt: Date?
+    // Ungraded study receipts for specific missed journal answers, not mastery.
+    var adaptiveRemedialStudies: [String: Date]?
     // Optional for backward-compatible loading of V3 profiles created before XP.
     var expedition: LocalExpedition?
     // Optional so earlier V3 local profiles continue decoding unchanged.
@@ -137,7 +139,9 @@ struct LocalProgressBackup: Identifiable {
             try profile.practiceJournal?.validateSource(
                 lessons: source, regions: sourceRegions)
             guard NativeOpenBookIntroductions.valid(profile.openBookIntroductions, lessons: source),
-                  profile.adaptiveLastInsertionAt?.timeIntervalSince1970.isFinite ?? true else {
+                  profile.adaptiveLastInsertionAt?.timeIntervalSince1970.isFinite ?? true,
+                  NativeAdaptiveRemediation.valid(profile.adaptiveRemedialStudies,
+                    events: profile.practiceJournal?.events ?? []) else {
                 throw CatalogLoadError.invalid("Invalid open-book source history")
             }
             lessons = source
@@ -318,7 +322,34 @@ struct LocalProgressBackup: Identifiable {
         else { return [] }
         return NativeAdaptiveJourneyPlan.snapshot(lessons: lessons, records: profile.records,
             events: events, allowedIDs: ids, now: now, explicitIntroductions: openBookIntroducedIDs,
-            exposureTimes: exposures)
+            exposureTimes: exposures, remedialStudies: profile.adaptiveRemedialStudies ?? [:])
+    }
+
+    /// Confirm only a current, genuine missed skill. Study never writes an
+    /// answer, XP, first exposure, or progress record.
+    @discardableResult
+    func confirmAdaptiveRemedialStudy(_ card: NativeFocusedAssessmentCard, now: Date = Date()) -> Bool {
+        guard canSave, let missID = card.remedialMissID else { return false }
+        let events = profile.practiceJournal?.events ?? []
+        let latest = NativeAdaptiveRemediation.latestMisses(events: events)
+        guard let miss = latest[missID.uuidString], miss.itemID == card.id,
+              miss.evidence == card.kind.evidence, miss.mode == card.kind.mode,
+              now >= miss.at, now.timeIntervalSince1970.isFinite else { return false }
+        var next = profile
+        var receipts = (next.adaptiveRemedialStudies ?? [:]).filter { latest[$0.key] != nil }
+        if receipts[missID.uuidString] != nil { return true }
+        receipts[missID.uuidString] = Date(timeIntervalSince1970: floor(now.timeIntervalSince1970))
+        next.adaptiveRemedialStudies = receipts
+        guard NativeAdaptiveRemediation.valid(receipts, events: events) else { return false }
+        do {
+            try persist(next)
+            profile = next
+            saveError = nil
+            return true
+        } catch {
+            saveError = "Practice position could not be saved."
+            return false
+        }
     }
 
     /// Persist only the presentation throttle so a skipped batch cannot

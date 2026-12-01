@@ -44,6 +44,8 @@ struct NativeFocusedAssessmentCard: Identifiable {
     let item: LessonItem
     let kind: NativeFocusedAssessmentKind
     let options: [String]
+    // Adaptive insertion only: a study card tied to one genuine missed answer.
+    var remedialMissID: UUID? = nil
 
     var id: String { item.id }
     var correctOption: String? {
