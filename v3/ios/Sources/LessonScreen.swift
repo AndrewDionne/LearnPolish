@@ -432,7 +432,8 @@ struct LessonScreen: View {
             if audio.hasRecording && !audio.isRecording {
                 NativeSpeechPracticePanel(item: item, audio: audio, feedback: $speechFeedback)
                     .id(item.id)
-                Button("Mark practised") {
+                Button(NativeSpeakCompletion.title(feedback: speechFeedback,
+                    practiceOnly: item.referenceReview == "practice_only")) {
                     NativePracticeSubmission.commit(
                         store: learner, item: item, mode: .speak, understood: nil) {
                             finishSpeakOrReinforce()
