@@ -136,6 +136,9 @@ struct PolandExpeditionView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                NativeMazowieckieExpeditionView()
+                Divider()
+                DisclosureGroup("Original XP expedition") {
                 HStack {
                     VStack(alignment: .leading) {
                         Text("Your Poland expedition").font(.title2.bold())
@@ -193,6 +196,7 @@ struct PolandExpeditionView: View {
                 .pickerStyle(.menu)
                 Text("Every region is available to explore. This personal map stays on your device; family XP remains separate.")
                     .font(.footnote).foregroundStyle(.secondary)
+                }
             }
             .padding()
         }

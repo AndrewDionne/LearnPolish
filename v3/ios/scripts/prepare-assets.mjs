@@ -78,6 +78,15 @@ if (unifiedSource.schemaVersion !== 1 ||
 fs.writeFileSync(path.join(dst, 'unified-journey.json'),
   JSON.stringify(unifiedSource, null, 2) + '\n');
 
+// The destination order must match the existing curriculum exactly.
+const map = JSON.parse(fs.readFileSync(path.join(repo,'v3/content/expedition/mazowieckie-map.json'),'utf8'));
+if (map.schemaVersion !== 1 || map.regionID !== 'mazowieckie' ||
+    JSON.stringify(map.destinations.map(d=>d.chapterID)) !== JSON.stringify(unifiedSource.chapters.map(c=>c.id))) {
+  throw new Error('Expedition milestone source mismatch');
+}
+fs.writeFileSync(path.join(dst,'mazowieckie-map.json'),JSON.stringify(map)+'\n');
+fs.copyFileSync(path.join(repo,'v3/content/expedition/LICENSE.txt'),path.join(dst,'expedition-map-LICENSE.txt'));
+
 const regionsSource = JSON.parse(fs.readFileSync(path.join(repo, 'v2/frontend/src/expedition/regions.json'), 'utf8'));
 if (!Array.isArray(regionsSource) || regionsSource.length !== 16 ||
     new Set(regionsSource.map(x => x.id)).size !== 16 ||
