@@ -1,0 +1,70 @@
+name: Stage reviewed Mazowieckie atlas data
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/ptp-stage-atlas.yml"
+      - "v3/cartography/associate_atlas_footprints.py"
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ptp-stage-atlas-once-261101
+  cancel-in-progress: false
+jobs:
+  stage:
+    if: github.repository == 'AndrewDionne/LearnPolish' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ai/v3/swiftui-local-first'
+    permissions:
+      contents: write
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Check whether immutable staging branch already exists
+        id: existing
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code origin refs/heads/ai/data/mazowieckie-atlas-261101 >/dev/null; then
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@v4
+        if: steps.existing.outputs.needed == 'true'
+        with:
+          name: mazowieckie-detail-261101
+          path: ${{ runner.temp }}/atlas
+          repository: AndrewDionne/LearnPolish
+          run-id: 46715904789
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-python@v5
+        if: steps.existing.outputs.needed == 'true'
+        with:
+          python-version: "3.12"
+      - name: Verify recovered bytes and prepare source-aligned settlement groups
+        if: steps.existing.outputs.needed == 'true'
+        run: |
+          set -euo pipefail
+          python -m pip install 'shapely==2.1.1' 'numpy==2.2.6'
+          SOURCE="$RUNNER_TEMP/atlas/mazowieckie-detail.json"
+          echo "678e8bbbe8d166c0b6868a7764253036e2ef172a0b13d0749d0ce36bec1e2c95  $SOURCE" | sha256sum -c -
+          test ! -e v3/content/expedition/mazowieckie-detail.json
+          test ! -e v3/content/expedition/mazowieckie-footprints.json
+          cp "$SOURCE" v3/content/expedition/mazowieckie-detail.json
+          python v3/cartography/associate_atlas_footprints.py \
+            --detail "$SOURCE" \
+            --base v3/content/expedition/mazowieckie-map.json \
+            --output v3/content/expedition/mazowieckie-footprints.json
+      - name: Preserve reviewed data on a separate new staging branch
+        if: steps.existing.outputs.needed == 'true'
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- v3/content/expedition/mazowieckie-detail.json v3/content/expedition/mazowieckie-footprints.json
+          git commit -m "Data: preserve verified Mazowieckie ODbL atlas and settlement grouping"
+          # Never force push, alter main, or advance the application branch.
+          git push origin HEAD:refs/heads/ai/data/mazowieckie-atlas-261101
+          echo "ATLAS_DATA_STAGED $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
