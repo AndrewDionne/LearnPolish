@@ -84,4 +84,29 @@ import XCTest
         }
     }
 
+    func testOptionalBranchesCannotUseUnreachedAnchorsOrFutureItems() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:dir) }
+        let learner = LocalLearningStore(storageURL:dir.appendingPathComponent("learner.json"))
+        let map = try XCTUnwrap(learner.learningExpeditionMap)
+        let journey = try XCTUnwrap(learner.unifiedJourney)
+        XCTAssertEqual(map.branches.count,8)
+        let branch = try XCTUnwrap(map.branches.first)
+        let anchor = try XCTUnwrap(journey.nodes.firstIndex { $0.id == branch.anchorNodeID })
+        let ids = Set(journey.nodes.flatMap(\.sourceIDs))
+        let blocked = NativeExpeditionReviewPlan.cards(stops:map.stops(journey:journey,coveredPrefix:anchor),
+            anchorID:branch.anchorNodeID,kinds:[.reading,.listening],lessons:learner.lessons,
+            records:[:],events:[],explicitIntroductions:ids)
+        XCTAssertTrue(blocked.isEmpty)
+        let allowed = Set(journey.nodes.prefix(anchor+1).flatMap(\.sourceIDs))
+        let available = NativeExpeditionReviewPlan.cards(stops:map.stops(journey:journey,coveredPrefix:anchor+1),
+            anchorID:branch.anchorNodeID,kinds:[.reading,.listening,.vocabulary,.writtenRecall],
+            lessons:learner.lessons,records:[:],events:[],explicitIntroductions:ids)
+        XCTAssertFalse(available.isEmpty)
+        XCTAssertLessThanOrEqual(available.count,6)
+        XCTAssertTrue(available.allSatisfy { allowed.contains($0.id) })
+        XCTAssertEqual(Set(available.map(\.id)).count,available.count)
+        XCTAssertEqual(learner.expeditionStops.filter(\.complete).count,0)
+    }
+
 }

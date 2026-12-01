@@ -85,7 +85,11 @@ const expectedStops = unifiedSource.chapters.flatMap(c=>c.activities.map((id,i)=
 })));
 if (map.schemaVersion !== 2 || map.regionID !== 'mazowieckie' ||
     JSON.stringify(map.destinations.map(d=>({nodeID:d.nodeID,chapterID:d.chapterID,milestone:d.milestone}))) !== JSON.stringify(expectedStops) ||
-    new Set(map.destinations.map(d=>d.name)).size !== expectedStops.length) {
+    new Set(map.destinations.map(d=>d.name)).size !== expectedStops.length ||
+    !Array.isArray(map.branches) || map.branches.length > 16 ||
+    new Set(map.branches.map(b=>b.id)).size !== map.branches.length ||
+    map.branches.some(b=>!expectedStops.some(d=>d.nodeID===b.anchorNodeID) ||
+      !['reading','listening','vocabulary','pronunciation','writtenRecall','spokenRecall'].includes(b.kind))) {
   throw new Error('Expedition practice set source mismatch');
 }
 fs.writeFileSync(path.join(dst,'mazowieckie-map.json'),JSON.stringify(map)+'\n');

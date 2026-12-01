@@ -3749,5 +3749,103 @@
       "labelX": 1,
       "labelY": -1
     }
+  ],
+  "branches": [
+    {
+      "id": "branch-1",
+      "name": "Przytyk",
+      "longitude": 20.91,
+      "latitude": 51.47,
+      "point": {
+        "x": 426.7,
+        "y": 848.8
+      },
+      "anchorNodeID": "g:greetings",
+      "kind": "listening"
+    },
+    {
+      "id": "branch-2",
+      "name": "Jedlnia-Letnisko",
+      "longitude": 21.34,
+      "latitude": 51.43,
+      "point": {
+        "x": 537.8,
+        "y": 865.7
+      },
+      "anchorNodeID": "l:contrast_z_zh_zi",
+      "kind": "pronunciation"
+    },
+    {
+      "id": "branch-3",
+      "name": "Tarczyn",
+      "longitude": 20.83,
+      "latitude": 51.98,
+      "point": {
+        "x": 406,
+        "y": 633.6
+      },
+      "anchorNodeID": "g:transport-words",
+      "kind": "vocabulary"
+    },
+    {
+      "id": "branch-4",
+      "name": "Ożarów Mazowiecki",
+      "longitude": 20.8,
+      "latitude": 52.21,
+      "point": {
+        "x": 398.2,
+        "y": 536.5
+      },
+      "anchorNodeID": "g:grammar:requests",
+      "kind": "reading"
+    },
+    {
+      "id": "branch-5",
+      "name": "Zakroczym",
+      "longitude": 20.61,
+      "latitude": 52.43,
+      "point": {
+        "x": 349.1,
+        "y": 443.6
+      },
+      "anchorNodeID": "g:grammar:yes-no-questions",
+      "kind": "writtenRecall"
+    },
+    {
+      "id": "branch-6",
+      "name": "Pułtusk",
+      "longitude": 21.09,
+      "latitude": 52.7,
+      "point": {
+        "x": 473.2,
+        "y": 329.6
+      },
+      "anchorNodeID": "l:Conversation_-_shopping",
+      "kind": "listening"
+    },
+    {
+      "id": "branch-7",
+      "name": "Brok",
+      "longitude": 21.85,
+      "latitude": 52.7,
+      "point": {
+        "x": 669.6,
+        "y": 329.6
+      },
+      "anchorNodeID": "l:Transit_1",
+      "kind": "spokenRecall"
+    },
+    {
+      "id": "branch-8",
+      "name": "Łosice",
+      "longitude": 22.72,
+      "latitude": 52.21,
+      "point": {
+        "x": 894.4,
+        "y": 536.5
+      },
+      "anchorNodeID": "l:Asking_the_tram_driver_for_directions",
+      "kind": "reading"
+    }
   ]
 }

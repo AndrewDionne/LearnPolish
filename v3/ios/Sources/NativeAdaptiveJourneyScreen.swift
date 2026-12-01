@@ -7,6 +7,8 @@ struct NativeAdaptiveJourneyScreen: View {
     let afterNodeID: String?
     var onCompletion: (() -> Void)? = nil
     var preparedCards: [NativeFocusedAssessmentCard]? = nil
+    var countsAsAdaptiveInsertion = true
+    var title = "Journey 1"
     @EnvironmentObject private var learner: LocalLearningStore
     @EnvironmentObject private var navigation: LearningNavigation
     @StateObject private var audio = NativeAudio()
@@ -150,12 +152,12 @@ struct NativeAdaptiveJourneyScreen: View {
             }
         }
         .padding(.horizontal)
-        .navigationTitle("Journey 1")
+        .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .task {
             guard cards == nil else { return }
             let planned = preparedCards ?? learner.adaptiveInsertionCards(inline: onCompletion != nil)
-            if !planned.isEmpty && learner.markAdaptiveInsertionPresented() {
+            if !planned.isEmpty && (!countsAsAdaptiveInsertion || learner.markAdaptiveInsertionPresented()) {
                 cards = planned.map {
                     NativeFocusedAssessmentCard(item: $0.item, kind: $0.kind,
                         options: $0.options.shuffled(), remedialMissID: $0.remedialMissID)
