@@ -71,12 +71,13 @@ struct NativeSoundStudio: Decodable {
             guard seen.insert(entry.id).inserted,
                   let owner = sourceLessons[entry.lessonId],
                   owner.source == "curated", owner.kind == "sounds",
-                  owner.soundGroups?.count == entry.groups.count,
+                  let originalGroups = owner.soundGroups,
+                  Self.groupsMatch(entry.groups, original: originalGroups),
                   (4...8).contains(entry.questions.count),
                   Set(entry.questions.map(\.id)).count == entry.questions.count else {
                 throw CatalogLoadError.invalid("Changed sound-lab lesson " + entry.id)
             }
-            let groups = Dictionary(uniqueKeysWithValues: (owner.soundGroups ?? []).map { ($0.id, $0) })
+            let groups = Dictionary(uniqueKeysWithValues: originalGroups.map { ($0.id, $0) })
             var covered = Set<String>()
             for question in entry.questions {
                 guard let originalRow = original[question.id],
@@ -99,6 +100,19 @@ struct NativeSoundStudio: Decodable {
             }
         }
         return data
+    }
+
+    /// The group label/hint is the actual quiz answer and articulation guide,
+    /// not merely presentation metadata. Validate it against the source.
+    static func groupsMatch(_ generated: [SoundGroup], original: [SoundGroup]) -> Bool {
+        guard generated.count == original.count,
+              Set(generated.map(\.id)).count == generated.count,
+              Set(original.map(\.id)).count == original.count else { return false }
+        return zip(generated,original).allSatisfy { candidate, source in
+            candidate.id == source.id && candidate.label == source.label &&
+            candidate.ipa == source.ipa && candidate.hint == source.hint &&
+            candidate.itemIds == source.itemIds
+        }
     }
 }
 
