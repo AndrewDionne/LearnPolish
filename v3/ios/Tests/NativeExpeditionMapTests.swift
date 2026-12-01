@@ -36,4 +36,26 @@ import XCTest
         XCTAssertEqual(zoomed.centered(on:point).width,0,accuracy:0.01)
     }
 
+    func testOptionalDetailRejectsInvalidSourceAndGeometry() throws {
+        let line = [[20.0,20.0],[30.0,30.0]]
+        let polygon = [[[20.0,20.0],[30.0,20.0],[30.0,30.0],[20.0,20.0]]]
+        var fixture: [String:Any] = [
+            "schemaVersion":1,"regionID":"mazowieckie","width":1000.0,"height":1041.7,
+            "sourceURL":NativeExpeditionDetail.source,"sourceSHA256":String(repeating:"a",count:64),
+            "attribution":NativeExpeditionDetail.credit,"license":NativeExpeditionDetail.licenceURL,
+            "roads":["highway":[line],"primary":[line],"local":[line]],
+            "forests":[polygon],"settlements":[polygon],"water":[polygon],"waterways":[line]
+        ]
+        func decode(_ value:[String:Any]) throws -> NativeExpeditionDetail? {
+            NativeExpeditionDetail.decode(try JSONSerialization.data(withJSONObject:value),
+                width:1000,height:1041.7)
+        }
+        XCTAssertNotNil(try decode(fixture))
+        fixture["waterways"] = [[[20.0,20.0],[1001.0,20.0]]]
+        XCTAssertNil(try decode(fixture))
+        fixture["waterways"] = [line]
+        fixture["sourceSHA256"] = "missing"
+        XCTAssertNil(try decode(fixture))
+    }
+
 }

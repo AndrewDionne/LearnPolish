@@ -86,6 +86,25 @@ if (map.schemaVersion !== 1 || map.regionID !== 'mazowieckie' ||
 }
 fs.writeFileSync(path.join(dst,'mazowieckie-map.json'),JSON.stringify(map)+'\n');
 fs.copyFileSync(path.join(repo,'v3/content/expedition/LICENSE.txt'),path.join(dst,'expedition-map-LICENSE.txt'));
+// Detailed ODbL map is a reviewed optional repository artifact, never an
+// automatic download. Older/PoC builds honestly use the coarse base map.
+const detailSource = path.join(repo,'v3/content/expedition/mazowieckie-detail.json');
+if (fs.existsSync(detailSource)) {
+  if (fs.statSync(detailSource).size > 8_000_000) throw new Error('Regional vector detail exceeds budget');
+  const detail = JSON.parse(fs.readFileSync(detailSource,'utf8'));
+  if (detail.schemaVersion !== 1 || detail.regionID !== map.regionID ||
+      detail.width !== map.width || detail.height !== map.height ||
+      !/^[0-9a-f]{64}$/.test(detail.sourceSHA256) ||
+      detail.sourceURL !== 'https://download.geofabrik.de/europe/poland/mazowieckie-261101-free.shp.zip' ||
+      detail.license !== 'https://opendatacommons.org/licenses/odbl/1-0/' ||
+      detail.attribution !== '© OpenStreetMap contributors; processed by Geofabrik' ||
+      Object.keys(detail.roads).sort().join(',') !== 'highway,local,primary' ||
+      !['forests','settlements','waterways','water'].every(k=>Array.isArray(detail[k]) && detail[k].length)) {
+    throw new Error('Invalid regional vector source identity');
+  }
+  fs.copyFileSync(detailSource,path.join(dst,'mazowieckie-detail.json'));
+  fs.copyFileSync(path.join(repo,'v3/cartography/OSM_DATA_NOTICE.md'),path.join(dst,'expedition-map-ODbL.md'));
+}
 
 const regionsSource = JSON.parse(fs.readFileSync(path.join(repo, 'v2/frontend/src/expedition/regions.json'), 'utf8'));
 if (!Array.isArray(regionsSource) || regionsSource.length !== 16 ||

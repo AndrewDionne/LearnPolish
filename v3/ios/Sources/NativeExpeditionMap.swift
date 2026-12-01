@@ -117,6 +117,8 @@ struct NativeMazowieckieExpeditionView: View {
     @EnvironmentObject private var learner: LocalLearningStore
     @EnvironmentObject private var navigation: LearningNavigation
     @State private var selectedID: String?
+    @State private var detailPaths: NativeExpeditionDetailPaths?
+    @State private var attemptedDetailLoad = false
     @State private var zoom: CGFloat = 1
     @State private var pan: CGSize = .zero
     @GestureState private var translation: CGSize = .zero
@@ -156,7 +158,11 @@ struct NativeMazowieckieExpeditionView: View {
                                 outline.closeSubpath()
                             }
                             context.fill(outline,with:.color(Color(red:0.88,green:0.91,blue:0.85)),style:FillStyle(eoFill:true))
-                            if let layers = map.layers {
+                            if let detailPaths {
+                                var geography = context
+                                geography.clip(to:outline,style:FillStyle(eoFill:true))
+                                detailPaths.draw(context:geography,origin:origin,scale:scale)
+                            } else if let layers = map.layers {
                                 var geography = context
                                 geography.clip(to:outline,style:FillStyle(eoFill:true))
                                 let water = Color(red:0.42,green:0.63,blue:0.68)
@@ -306,8 +312,29 @@ struct NativeMazowieckieExpeditionView: View {
                         }
                     }
                 }.font(.subheadline)
-                Text("Learning route, not a road map. Boundary: Polska GeoJSON (MIT); waterways and settlements: Natural Earth (public domain).")
-                    .font(.caption2).foregroundStyle(.secondary)
+                VStack(alignment:.leading,spacing:4) {
+                    Text("Learning route, not a road map. Boundary: Polska GeoJSON (MIT).")
+                    if detailPaths != nil {
+                        Link("© OpenStreetMap contributors · Geofabrik · ODbL",
+                             destination:URL(string:"https://www.openstreetmap.org/copyright")!)
+                    } else {
+                        Text("Waterways and settlements: Natural Earth (public domain).")
+                    }
+                }.font(.caption2).foregroundStyle(.secondary)
+            }
+            .task {
+                // Optional detail is decoded once; no runtime network.
+                guard !attemptedDetailLoad else { return }
+                attemptedDetailLoad = true
+                let width = map.width, height = map.height
+                let prepared = await Task.detached(priority:.utility) {
+                    NativeExpeditionDetail.load(width:width,height:height)
+                }.value
+                if let prepared, !Task.isCancelled {
+                    detailPaths = NativeExpeditionDetailPaths(prepared)
+                } else if Task.isCancelled {
+                    attemptedDetailLoad = false
+                }
             }
         }
     }
