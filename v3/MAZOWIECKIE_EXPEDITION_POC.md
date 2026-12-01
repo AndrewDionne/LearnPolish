@@ -27,3 +27,5 @@ The optional reviewed ODbL map is copied into offline assets only if `v3/content
 ## Home and passport integration
 
 The existing Home Continue card shows the current geographical destination and number of arrived destinations, plus a small Map shortcut; the normal Continue action and existing adaptive route remain unchanged. The Expedition passport is a derived display of visited destinations, with no fabricated timestamps, purchases, separate progress ledger or XP. The Library overview uses the same contiguous forward coverage label; individual optional chapter visits retain their genuine source progress. Cache the small base map at catalog load, independently of optional detailed map decode.
+
+Regional preparation is scoped to the exact changed importer on PR synchronization or explicit dispatch; ordinary UI commits must not repeat the ~0.5 GB download. A small synthetic shapefile ZIP exercises real GDAL/Shapely import, clipping and feature class handling before source download. Synthetic geometry is never app data.
