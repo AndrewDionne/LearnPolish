@@ -256,24 +256,54 @@ enum NativeAdaptiveJourneyPlan {
                           missed: false, neverTested: last == nil)
             candidates.append((card, due, objectiveKinds.count))
         }
-        let ranked = candidates.sorted { a, b in
-            // Due work precedes untested skills; oldest due first to avoid
-            // a single recent miss starving genuinely overdue reviews.
+        // Give neglected modalities a chance when first-time checks compete.
+        // Never displace a due objective review simply to diversify a batch.
+        let kinds = objectiveKinds + [.spokenRecall]
+        var lastPractised: [NativeFocusedAssessmentKind:Date] = [:]
+        for event in events where event.at <= now && allowedIDs.contains(event.itemID) {
+            guard let kind = kinds.first(where: { $0.evidence == event.evidence && $0.mode == event.mode }),
+                  kind == .spokenRecall ? event.outcome == .recorded :
+                    (event.outcome == .understood || event.outcome == .needsPractice) else { continue }
+            lastPractised[kind] = max(lastPractised[kind] ?? .distantPast,event.at)
+        }
+        let sourceOrder = Dictionary(lessons.flatMap(\.items).enumerated().map { ($0.element.id,$0.offset) },
+                                     uniquingKeysWith: min)
+        var seen = Set<String>()
+        var chosen: [NativeFocusedAssessmentCard] = []
+        var chosenKinds = Set<NativeFocusedAssessmentKind>()
+        var speechChosen = false
+        var remaining = candidates
+        func precedes(_ a:(card:NativeFocusedAssessmentCard,due:Due,order:Int),
+                      _ b:(card:NativeFocusedAssessmentCard,due:Due,order:Int)) -> Bool {
             if a.due.neverTested != b.due.neverTested { return !a.due.neverTested }
             if a.due.date != b.due.date { return a.due.date < b.due.date }
             if a.due.missed != b.due.missed { return a.due.missed }
+            // In equally eligible first-time work, rotate toward a modality
+            // not used in this batch, then the least recently practised.
+            if a.due.neverTested && b.due.neverTested {
+                let usedA = chosenKinds.contains(a.card.kind)
+                let usedB = chosenKinds.contains(b.card.kind)
+                if usedA != usedB { return !usedA }
+                let lastA = lastPractised[a.card.kind] ?? .distantPast
+                let lastB = lastPractised[b.card.kind] ?? .distantPast
+                if lastA != lastB { return lastA < lastB }
+                if a.order != b.order { return a.order < b.order }
+            }
+            let indexA = sourceOrder[a.card.id] ?? Int.max
+            let indexB = sourceOrder[b.card.id] ?? Int.max
+            if indexA != indexB { return indexA < indexB }
             if a.card.id != b.card.id { return a.card.id < b.card.id }
             return a.order < b.order
         }
-        var seen = Set<String>()
-        var chosen: [NativeFocusedAssessmentCard] = []
-        var speechChosen = false
-        for candidate in ranked {
-            guard chosen.count < limit else { break }
-            let speech = candidate.card.kind == .spokenRecall
-            guard !speech || !speechChosen, seen.insert(candidate.card.id).inserted else { continue }
+        while chosen.count < limit {
+            remaining.removeAll { seen.contains($0.card.id) ||
+                (speechChosen && $0.card.kind == .spokenRecall) }
+            guard let best = remaining.indices.min(by: { precedes(remaining[$0],remaining[$1]) }) else { break }
+            let candidate = remaining.remove(at:best)
+            seen.insert(candidate.card.id)
+            chosenKinds.insert(candidate.card.kind)
             chosen.append(candidate.card)
-            if speech { speechChosen = true }
+            if candidate.card.kind == .spokenRecall { speechChosen = true }
         }
         return chosen
     }

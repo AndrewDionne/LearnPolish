@@ -188,4 +188,18 @@ import XCTest
         XCTAssertNil(states[NativeAdaptiveJourneyPlan.SkillKey(itemID: id, kind: .spokenRecall)])
     }
 
+    func testFreshRetrievalBatchMixesModalitiesInsteadOfRepeatingReading() throws {
+        let lesson = try XCTUnwrap(CatalogLoader.load().first { $0.id == "numbers_1-20" })
+        let ids = Set(lesson.items.prefix(5).map(\.id))
+        let batch = NativeAdaptiveJourneyPlan.snapshot(lessons:[lesson],records:[:],
+            events:[],allowedIDs:ids,now:now,explicitIntroductions:ids)
+        XCTAssertEqual(batch.count,2)
+        XCTAssertEqual(Set(batch.map(\.kind)),Set([.reading,.listening]))
+        let recent = event(try XCTUnwrap(batch.first?.id),.reading,true,-30)
+        let next = NativeAdaptiveJourneyPlan.snapshot(lessons:[lesson],records:[:],
+            events:[recent],allowedIDs:ids,now:now,explicitIntroductions:ids)
+        XCTAssertFalse(next.isEmpty)
+        XCTAssertNotEqual(next.first?.kind,.reading)
+    }
+
 }
