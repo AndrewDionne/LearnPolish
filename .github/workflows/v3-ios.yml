@@ -21,6 +21,10 @@ jobs:
           node-version: "22"
       - name: Verify pronunciation research contracts (synthetic, no model or network)
         run: python3 -m unittest discover -s v3/research -p 'test_*.py' -v
+      - name: Verify physical installer device resolution (no device required)
+        run: |
+          bash -n v3/ios/scripts/Install-PathToPolish-Verified.command
+          python3 -m unittest discover -s v3/ios/scripts -p 'test_resolve_device.py' -v
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Compile source-locked curriculum and audit bundled MP3s

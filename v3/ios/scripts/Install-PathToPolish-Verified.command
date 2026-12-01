@@ -1,17 +1,17 @@
 #!/bin/bash
 # One-command build, install, launch and device-version verification.
-# Requires an explicit physical iPhone ID. No uninstall or data deletion.
+# Requires an explicit CoreDevice identifier or hardware UDID. No uninstall or data deletion.
 set -euo pipefail
 umask 077
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 cd "$ROOT"
 export DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer"
 if [[ $# -ne 1 || ! "$1" =~ ^[0-9A-Fa-f]{8}-[0-9A-Fa-f-]+$ ]]; then
-  echo "Usage: bash v3/ios/scripts/Install-PathToPolish-Verified.command <physical-iPhone-UDID>" >&2
+  echo "Usage: bash v3/ios/scripts/Install-PathToPolish-Verified.command <CoreDevice-identifier-or-hardware-UDID>" >&2
   xcrun devicectl list devices || true
   exit 2
 fi
-DEVICE="$1"
+SELECTED="$1"
 for tool in xcodegen python3 node; do
   command -v "$tool" >/dev/null 2>&1 || { echo "Missing $tool" >&2; exit 2; }
 done
@@ -30,22 +30,12 @@ PY
 TEMP="$(mktemp -d)"
 trap 'rm -rf "$TEMP"' EXIT
 xcrun devicectl list devices --json-output "$TEMP/devices.json" >/dev/null
-python3 - "$TEMP/devices.json" "$DEVICE" <<'PY'
-import json,sys
-rows=json.load(open(sys.argv[1])).get("result",{}).get("devices",[])
-matches=[r for r in rows if str(r.get("identifier","")).lower()==sys.argv[2].lower()]
-if len(matches)!=1:
-    sys.exit("Selected device is not available as one explicit physical device.")
-r=matches[0]
-props=r.get("hardwareProperties") or {}
-name=str((r.get("deviceProperties") or {}).get("name",""))
-model=str(props.get("productType",""))
-if model:
-    if not model.startswith("iPhone"):
-        sys.exit("Refusing the selected non-iPhone hardware.")
-elif "iPhone" not in name:
-    sys.exit("Selected device is not identified as an iPhone.")
-PY
+# CoreDevice's UUID and Xcode's hardware UDID are distinct identifiers.
+# Resolve both from the same explicit physical device before touching the app.
+python3 v3/ios/scripts/resolve-device.py "$TEMP/devices.json" "$SELECTED" > "$TEMP/resolved.txt"
+DEVICE="$(sed -n '1p' "$TEMP/resolved.txt")"
+BUILD_DEVICE="$(sed -n '2p' "$TEMP/resolved.txt")"
+[[ -n "$DEVICE" && -n "$BUILD_DEVICE" ]] || { echo "Device resolution failed." >&2; exit 2; }
 echo "Preparing original curriculum, reference audio and icon for $SHA"
 node v3/ios/scripts/prepare-assets.mjs
 [[ "$(git rev-parse --verify HEAD)" == "$SHA" ]] || {
@@ -59,7 +49,7 @@ echo "Building Path to Polish commit $SHA for physical iPhone $DEVICE"
 DERIVED="$HOME/Library/Developer/Xcode/DerivedData/PathToPolish-Verified-Device"
 LOG="$TEMP/build.log"
 if ! xcodebuild -project v3/ios/PathToPolish.xcodeproj -scheme PathToPolish \
-  -configuration Debug -destination "platform=iOS,id=$DEVICE" \
+  -configuration Debug -destination "platform=iOS,id=$BUILD_DEVICE" \
   -derivedDataPath "$DERIVED" -allowProvisioningUpdates \
   "APP_GIT_COMMIT=$SHA" "CURRENT_PROJECT_VERSION=$VERSION" build > "$LOG" 2>&1; then
   tail -n 90 "$LOG"; echo "Build FAILED; no installation attempted." >&2; exit 1
