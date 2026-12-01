@@ -209,4 +209,30 @@ import XCTest
         }
     }
 
+    func testOptionalSideTripAvailabilityAndNearbyRankingAcrossJourney() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:dir) }
+        let learner = LocalLearningStore(storageURL:dir.appendingPathComponent("learner.json"))
+        let map = try XCTUnwrap(learner.learningExpeditionMap)
+        let journey = try XCTUnwrap(learner.unifiedJourney)
+        let ids = journey.nodes.map(\.id)
+        for prefix in 0...ids.count {
+            let stops = map.stops(journey:journey,coveredPrefix:prefix)
+            let available = NativeExpeditionReviewPlan.availableBranches(map.branches,stops:stops)
+            let nearby = NativeExpeditionReviewPlan.nearbyBranches(map.branches,stops:stops)
+            let expected = map.branches.filter { ids.prefix(prefix).contains($0.anchorNodeID) }
+            XCTAssertEqual(available.map(\.id),expected.map(\.id))
+            XCTAssertEqual(Set(nearby.map(\.id)),Set(expected.filter {
+                guard let anchor = ids.firstIndex(of:$0.anchorNodeID) else { return false }
+                return prefix-anchor <= 4
+            }.map(\.id)))
+            let indices = nearby.compactMap { ids.firstIndex(of:$0.anchorNodeID) }
+            XCTAssertEqual(indices,indices.sorted(by:>))
+        }
+        XCTAssertEqual(NativeExpeditionReviewPlan.availableBranches(map.branches,
+            stops:map.stops(journey:journey,coveredPrefix:35)).count,8)
+        XCTAssertEqual(learner.adaptiveJourneyCoveredCount,0)
+        XCTAssertEqual(learner.expedition.totalXP,0)
+    }
+
 }
