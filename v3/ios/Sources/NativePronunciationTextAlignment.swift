@@ -12,6 +12,15 @@ enum NativePronunciationTextAlignment {
         return normalized.filter { $0.isLetter || $0.isNumber }.map { $0 }
     }
 
+    // Word boundaries are not themselves acoustic errors. But an identical
+    // concatenation of letters does not establish that a different lexical
+    // segmentation was correctly recognized (e.g. na pewno / napewno).
+    // Whitespace and ordinary punctuation are normalized, not scored.
+    private static func lexicalWords(_ value: String) -> [String] {
+        let normalized = value.precomposedStringWithCanonicalMapping.lowercased(with: polishLocale)
+        return normalized.split { !$0.isLetter && !$0.isNumber }.map(String.init)
+    }
+
     // Normalize only standalone cardinal numbers from the existing 1–20
     // lesson. This addresses ASR orthography, not acoustic pronunciation.
     private static let cardinalWords = [
@@ -46,12 +55,16 @@ enum NativePronunciationTextAlignment {
             // never manufacture phoneme/syllable boundaries to show a score.
             segments = splitWordsPreservingWhitespace(reference)
         }
-        let expected = comparable(reference), heard = comparable(recognizedText(recognized, for: reference))
+        let normalizedRecognition = recognizedText(recognized, for: reference)
+        let expected = comparable(reference), heard = comparable(normalizedRecognition)
         guard !expected.isEmpty, !heard.isEmpty else {
             return .inconclusive("Speech was not recognized clearly. Try another recording.")
         }
         guard expected.count <= 400, heard.count <= 400 else {
             return .inconclusive("This recording could not be matched reliably. Try again.")
+        }
+        if expected == heard && lexicalWords(reference) != lexicalWords(normalizedRecognition) {
+            return .inconclusive("Recognition did not confirm the word boundaries. Try another recording.")
         }
         var owners: [Int] = []
         for (index, segment) in segments.enumerated() {
