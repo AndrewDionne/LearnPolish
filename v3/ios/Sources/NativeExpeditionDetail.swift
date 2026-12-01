@@ -170,9 +170,21 @@ struct NativeExpeditionDetailPaths {
         var map = context
         map.translateBy(x:origin.x,y:origin.y)
         map.scaleBy(x:scale,y:scale)
-        map.fill(footprint,with:.color(color),style:FillStyle(eoFill:true))
-        map.stroke(footprint,with:.color(Color(white:0.21)),
-            style:StrokeStyle(lineWidth:0.28/scale,lineCap:.round,lineJoin:.round))
+        // Warsaw's reviewed atlas highlight reads as isolated outlined
+        // parcels. Give that major destination a bounded same-ink emphasis
+        // on the existing genuine polygon contours, not a city-wide fill.
+        // Width is in projected map units, capped in screen points; no new
+        // geographic polygon or administrative extent is inferred.
+        if name == "Warszawa" {
+            let emphasis = min(CGFloat(1.6),CGFloat(3.0)/scale)
+            map.stroke(footprint,with:.color(color),
+                style:StrokeStyle(lineWidth:emphasis,lineCap:.round,lineJoin:.round))
+            map.fill(footprint,with:.color(color),style:FillStyle(eoFill:true))
+        } else {
+            map.fill(footprint,with:.color(color),style:FillStyle(eoFill:true))
+            map.stroke(footprint,with:.color(Color(white:0.21)),
+                style:StrokeStyle(lineWidth:0.28/scale,lineCap:.round,lineJoin:.round))
+        }
 
     }
 }
