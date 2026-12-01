@@ -184,8 +184,8 @@ import XCTest
             allowedIDs: ids, now: now))
         XCTAssertTrue(NativeAdaptiveJourneyPlan.snapshot(lessons: [lesson], records: [:],
             events: history + recorded, allowedIDs: ids, now: now, explicitIntroductions: ids).isEmpty)
-        XCTAssertNil(NativeAdaptiveJourneyPlan.dueStates(events: recorded, allowedIDs: ids, now: now)
-            [.init(itemID: id, kind: .spokenRecall)])
+        let states = NativeAdaptiveJourneyPlan.dueStates(events: recorded, allowedIDs: ids, now: now)
+        XCTAssertNil(states[NativeAdaptiveJourneyPlan.SkillKey(itemID: id, kind: .spokenRecall)])
     }
 
 }
