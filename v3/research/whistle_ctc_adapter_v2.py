@@ -99,7 +99,14 @@ def main():
                    help='Evaluate fixed W20 winner on a new public dev shard, excluding W20 samples')
     p.add_argument('--counterfactual', action='store_true',
                    help='Evaluate hypothetical one-phone substitutions on new dev words')
+    p.add_argument("--local-adapter-export", type=Path,
+                   help="Export pinned W23 hidden-frame adapter to a private development directory only")
     args=p.parse_args()
+    if args.local_adapter_export and not args.counterfactual:
+        p.error("--local-adapter-export requires the fixed W23 counterfactual configuration")
+    if args.local_adapter_export:
+        from whistle_adapter_export import private_destination
+        private_destination(args.local_adapter_export)
     if args.counterfactual and not args.contrast_dev_archive:
         p.error('--counterfactual requires --contrast-dev-archive')
     if args.contrast_dev_archive and not args.minimal_pairs:
@@ -264,7 +271,7 @@ def main():
             if not context: return x
             # Replicate local boundaries per utterance, before padding.
             return torch.cat((torch.cat((x[:1],x[:-1])),x,torch.cat((x[1:],x[-1:]))),dim=1)
-        return feature,all_frames.shape[1]*(3 if context else 1)
+        return feature,all_frames.shape[1]*(3 if context else 1),mean,std
     def evaluate(adapter,feature,part):
         edits=total=covered_edits=covered_phones=exact=unknown=0
         with torch.no_grad():
@@ -295,7 +302,7 @@ def main():
     for name in configurations:
         torch.manual_seed(SEED)
         rng=random.Random(SEED)
-        feature,width=prepare(name)
+        feature,width,mean,std=prepare(name)
         epochs=25 if name=="hidden_regularized" else EPOCHS
         if name=="hidden_linear":
             adapter=nn.Sequential(nn.Dropout(0.20),nn.Linear(width,len(vocab)+1))
@@ -329,12 +336,12 @@ def main():
                           "fit_ms":round((time.perf_counter()-start)*1000,2),
                           "development":evaluate(adapter,feature,train),
                           "validation":evaluate(adapter,feature,rows["validation"])}
-        fitted[name]=(adapter,feature)
+        fitted[name]=(adapter,feature,mean,std)
     winner=min(configurations,key=lambda n:(candidates[n]["validation"]["edit_rate_including_unseen"],
                                         candidates[n]["parameters"],n))
     # Exactly one selected configuration evaluated on reserve; no architecture
     # selection or thresholds derived from this final report.
-    chosen,feature=fitted[winner]
+    chosen,feature,mean,std=fitted[winner]
     if args.minimal_pairs:
         from whistle_minimal_pairs import summarize
         def predict(row):
@@ -346,6 +353,13 @@ def main():
                                              usable_contrast_speakers)
         else:
             evidence=summarize(contrast_pairs,rows['contrast'],ids,predict)
+        export_receipt=None
+        if args.local_adapter_export:
+            from whistle_adapter_export import export_hidden_frame
+            if winner != "hidden_frame": raise ValueError("Unexpected export configuration")
+            export_receipt=export_hidden_frame(args.local_adapter_export, chosen, mean, std, vocab,
+                provenance={**base,"splits_sha256":sha(args.splits),"dev_archive_sha256":sha(args.contrast_dev_archive),
+                            "manifest_sha256":sha(args.manifest),"seed":SEED,"epochs":EPOCHS})
         print(json.dumps({**base,'status':'COUNTERFACTUAL_PHONE_PREFERENCE_RESEARCH_ONLY' if args.counterfactual else 'NEW_MINIMAL_PAIR_RESEARCH_ONLY',
             'counterfactual_inventory':counterfactual_inventory if args.counterfactual else None,
             'speaker_disjoint_from_prior_sampled_cohorts':True,
@@ -355,7 +369,8 @@ def main():
             'lexical_disjoint_from_prior_sampled_cohorts':True,
             'speaker_counts':speaker_counts,'support':support,
             'candidates':candidates,'selected_on_validation':winner,
-            'new_contrast_evidence':evidence,'weights_exported':False,
+            'new_contrast_evidence':evidence,'weights_exported':export_receipt is not None,
+            'local_export_receipt':export_receipt,
             'original_tokenizer_recovered':False},ensure_ascii=False,allow_nan=False))
         return
     reserved=evaluate(chosen,feature,rows["reserved"])
