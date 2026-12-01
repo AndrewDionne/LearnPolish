@@ -55,6 +55,26 @@ import XCTest
         }
     }
 
+    func testSoundSpeakingUsesOnlyOriginalGroupWordsWithEligibleAudio() throws {
+        let lessons = try CatalogLoader.load()
+        let studio = try NativeSoundStudio.load(lessons: lessons)
+        for deck in studio.soundLessons {
+            for card in deck.questions {
+                let group = try XCTUnwrap(card.groupId)
+                let original = try XCTUnwrap(NativeSoundWordPractice.original(
+                    itemID: card.id, lessonID: deck.lessonId, groupID: group, lessons: lessons))
+                XCTAssertEqual(original.polish,card.polish)
+                XCTAssertEqual(original.english,card.english)
+                XCTAssertEqual(original.audio,card.audio)
+                XCTAssertEqual(original.soundFocus,card.focus)
+                XCTAssertNil(NativeSoundWordPractice.original(itemID: card.id,
+                    lessonID: deck.lessonId,groupID: "other",lessons: lessons))
+                XCTAssertNil(NativeSoundWordPractice.original(itemID: card.id,
+                    lessonID: "other",groupID: group,lessons: lessons))
+            }
+        }
+    }
+
     func testEarRoundRequiresPlaybackAndRejectsStaleCallbacksAndDuplicateAnswers() throws {
         let studio = try NativeSoundStudio.load(lessons: CatalogLoader.load())
         let lesson = try XCTUnwrap(studio.soundLessons.first)
