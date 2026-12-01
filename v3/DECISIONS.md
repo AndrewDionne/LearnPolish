@@ -1,5 +1,15 @@
 # V3 decision record — native SwiftUI, account-optional and local-first
 
+## Controlling owner decision — 2026-12-01: simplified map-first learning expedition
+
+The owner sketch supersedes the earlier eight-chapter/eight-town map, green route palette, passport-first extras, and detailed GIS expansion. One voivodeship corresponds to one complete learning journey. Every original main-path practice set is a real population centre; larger centres denote chapter-end mixed review/milestone destinations, including a final regional milestone. Use a mostly linear itinerary and optional short side branches from already accessible nodes. Branches may reinforce familiar material or offer existing optional sound/scenario exercises; they must not introduce unmet prerequisites, require extra XP, move the canonical cursor backward, or prevent advancement. Do not equate coverage or recorded speech with mastery. Milestone tests are formative and use existing objective evidence; no mandatory numerical pass gate or fabricated acoustic score.
+
+- **Home is the local map**, centred around last reached/current destination and next destination, nearby optional branches, and a single Continue action. Full-region overview/zoom out and tap targets are the same map, not a separate progress system.
+- **Blue completed; yellow next; muted grey future.** Fill population-centre silhouettes where genuine vector geometry is available. Until then use small town symbols and larger milestone symbols, explicitly schematic. Routes represent curriculum links, not driving directions. Retain monochrome quiet base map; no new detailed road/forest/urban GIS work in this tranche. Defer passport, postcards, animations and additional layers.
+- **Coverage derives from the existing forward cursor** and source journal. Preserve every source ID, legacy XP/region history, learner identity and family data. Optional branches are not part of the denominator. One map per journey; completing the entire authored Journey 1 completes Mazowieckie. Show national overview and only transition to the next region when the next complete source-backed journey is available. Do not manufacture content, bypass prerequisites, infer mastery or promise a next region before its curriculum is ready.
+- **PoC implementation sequence:** M01 durable pivot and pause heavy GIS; M02 explicit source-keyed 35-stop linear map with chapter milestones; M03 shared local/full map on Home and Expedition, visible blue/yellow/grey, simple interaction; M04 safe optional branches from introduced material, real navigation and nonblocking milestone review; M05 regional completion and next-journey availability, exact native certification and owner physical review. Keep map assignments provisional and adjustable without migrations. Do not expand cartographic datasets until owner reviews the learning loop.
+
+
 **Date:** 2026-11-08  
 **Status:** approved direction; native implementation in progress  
 **Repository:** `AndrewDionne/LearnPolish` (same repository; V2 stays intact)  

@@ -1,9 +1,6 @@
 name: Mazowieckie regional vector preparation
+# Owner decision 2026-12-01: defer detailed GIS; explicit manual research only.
 on:
-  pull_request:
-    paths:
-      - "v3/cartography/**"
-      - ".github/workflows/ptp-mazowieckie-cartography.yml"
   workflow_dispatch:
 permissions:
   contents: read
