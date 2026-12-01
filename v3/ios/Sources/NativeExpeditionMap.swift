@@ -95,6 +95,36 @@ struct NativeExpeditionMap: Decodable {
     }
 }
 
+/// The same source-ordered itinerary, grouped into its authored chapter legs.
+/// This is a read-only projection of the existing forward cursor, not a
+/// second route, a new achievement ledger, or a score gate.
+enum NativeExpeditionRoutePlan {
+    struct Leg: Identifiable {
+        let number: Int
+        let chapter: NativeUnifiedJourneyChapter
+        let stops: [NativeExpeditionMap.Stop]
+        var id: String { chapter.id }
+        var covered: Int { stops.filter(\.complete).count }
+        var complete: Bool { !stops.isEmpty && covered == stops.count }
+        var milestone: NativeExpeditionMap.Stop? { stops.last(where: { $0.destination.milestone }) }
+    }
+
+    static func legs(stops:[NativeExpeditionMap.Stop]) -> [Leg] {
+        var groups: [[NativeExpeditionMap.Stop]] = []
+        for stop in stops {
+            if let last = groups.indices.last, groups[last].first?.chapter.id == stop.chapter.id {
+                groups[last].append(stop)
+            } else {
+                groups.append([stop])
+            }
+        }
+        return groups.enumerated().compactMap { index, group in
+            guard let first = group.first else { return nil }
+            return Leg(number:index+1,chapter:first.chapter,stops:group)
+        }
+    }
+}
+
 /// Keep the geographic transform and its pan limits independent of game
 /// progression. Marker hit targets stay constant screen size.
 struct NativeExpeditionViewport {
@@ -212,6 +242,9 @@ struct NativeMazowieckieExpeditionView: View {
     @GestureState private var translation:CGSize = .zero
     private var stops:[NativeExpeditionMap.Stop] { learner.expeditionStops }
     private var next:NativeExpeditionMap.Stop? { stops.first { !$0.complete } }
+    private var routeLegs:[NativeExpeditionRoutePlan.Leg] {
+        NativeExpeditionRoutePlan.legs(stops:stops)
+    }
     private var last:NativeExpeditionMap.Stop? { stops.last { $0.complete } }
     private var focusStops:[NativeExpeditionMap.Stop] {
         [last,next].compactMap { $0 }
@@ -264,6 +297,10 @@ struct NativeMazowieckieExpeditionView: View {
                     VStack(alignment:.leading,spacing:5) {
                         Text("Next · \(next.destination.name)").font(.headline)
                         Text(next.node.title).font(.subheadline).foregroundStyle(.secondary)
+                        if let leg = routeLegs.first(where: { !$0.complete }) {
+                            Text("Leg \(leg.number) of \(routeLegs.count) · \(leg.chapter.title)")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                         if let journey = learner.unifiedJourney, let core = learner.coreJourney {
                             let coverage = NativeAdaptiveJourneyPlan.coverage(next.node,journey:journey,
                                 guided:learner.guidedFoundations,core:core,records:learner.profile.records,
@@ -350,19 +387,44 @@ struct NativeMazowieckieExpeditionView: View {
                 }
                 if !compact {
                     DisclosureGroup("Itinerary") {
-                        ForEach(stops) { stop in
-                            Button { selectedID = stop.id; branchID = nil } label: {
-                                HStack {
-                                    Image(systemName:stop.destination.milestone ? "flag.fill" : "circle.fill")
-                                        .foregroundStyle(ink(stop))
-                                    VStack(alignment:.leading) {
-                                        Text(stop.destination.name).font(.subheadline)
-                                        Text(stop.node.title).font(.caption).foregroundStyle(.secondary)
+                        ForEach(routeLegs) { leg in
+                            DisclosureGroup {
+                                ForEach(leg.stops) { stop in
+                                    Button { selectedID = stop.id; branchID = nil } label: {
+                                        HStack {
+                                            Image(systemName:stop.destination.milestone ? "flag.fill" : "circle.fill")
+                                                .foregroundStyle(ink(stop))
+                                            VStack(alignment:.leading,spacing:2) {
+                                                Text(stop.destination.name).font(.subheadline)
+                                                Text(stop.node.title).font(.caption).foregroundStyle(.secondary)
+                                                if stop.destination.milestone {
+                                                    Text("Milestone").font(.caption2).foregroundStyle(.secondary)
+                                                }
+                                            }
+                                            Spacer()
+                                            if stop.complete {
+                                                Image(systemName:"checkmark").foregroundStyle(NativeExpeditionInk.completed)
+                                            } else if stop.id == next?.id {
+                                                Text("Next").font(.caption).foregroundStyle(.secondary)
+                                            }
+                                        }.frame(minHeight:44)
+                                    }.buttonStyle(.plain)
+                                    .accessibilityValue(stop.complete ? "Covered" : stop.id == next?.id ? "Next" : "Ahead")
+                                }
+                            } label: {
+                                VStack(alignment:.leading,spacing:3) {
+                                    HStack {
+                                        Text("\(leg.number). \(leg.chapter.title)").font(.subheadline.weight(.semibold))
+                                        Spacer()
+                                        Text("\(leg.covered)/\(leg.stops.count)")
+                                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                                     }
-                                    Spacer()
-                                    if stop.complete { Image(systemName:"checkmark").foregroundStyle(NativeExpeditionInk.completed) }
-                                }.frame(minHeight:40)
-                            }.buttonStyle(.plain)
+                                    if let milestone = leg.milestone {
+                                        Text("Milestone · " + milestone.destination.name)
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }.padding(.vertical,4)
+                            }
                         }
                     }
                     if !availableBranches(map).isEmpty {
