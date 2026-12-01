@@ -6,6 +6,7 @@ struct NativeAdaptiveSpeechCard: View {
     let card: NativeFocusedAssessmentCard
     @ObservedObject var audio: NativeAudio
     @Binding var feedback: NativeSpeechFeedback?
+    @Binding var reviewedGeneration: UUID?
     @EnvironmentObject private var reviewer: NativeOnDevicePronunciation
 
     var body: some View {
@@ -37,7 +38,10 @@ struct NativeAdaptiveSpeechCard: View {
             }
             if audio.hasRecording && !audio.isRecording {
                 NativeSpeechPracticePanel(item: card.item, audio: audio, feedback: $feedback,
-                    allowsRetake: false).id(card.id)
+                    onReviewPhase: { generation, finished in
+                        guard audio.takeGeneration == generation else { return }
+                        reviewedGeneration = finished ? generation : nil
+                    }, allowsRetake: false).id(card.id)
             }
             if audio.usableRecording {
                 HStack {

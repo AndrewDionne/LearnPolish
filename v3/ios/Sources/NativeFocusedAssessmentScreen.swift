@@ -59,7 +59,6 @@ struct NativeFocusedAssessmentSession: View {
     @State private var correct = 0
     @State private var missedIDs = Set<String>()
     @State private var reviewingMisses = false
-    @EnvironmentObject private var reviewer: NativeOnDevicePronunciation
     @StateObject private var audio = NativeAudio()
     @EnvironmentObject private var learner: LocalLearningStore
     @Environment(\.dismiss) private var dismiss
@@ -94,10 +93,11 @@ struct NativeFocusedAssessmentSession: View {
                 ProgressView(value: Double(index + 1), total: Double(max(cards.count, 1)))
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
-                        Text(kind.instruction).font(.headline)
                         if kind.isRecordedSpeech {
-                            speaking(card)
+                            NativeAdaptiveSpeechCard(card: card, audio: audio, feedback: $feedback,
+                                reviewedGeneration: $reviewedGeneration).id(card.id)
                         } else {
+                            Text(kind.instruction).font(.headline)
                             objective(card)
                         }
                         if let message = audio.message {
@@ -114,14 +114,14 @@ struct NativeFocusedAssessmentSession: View {
                     Spacer()
                     if kind.isRecordedSpeech {
                         Button("Skip") { advance() }
-                            .disabled(audio.isRecording || audio.isStarting)
-                        Button(reviewedGeneration == audio.takeGeneration && feedback?.hasScore == true
-                               ? (index + 1 == cards.count ? "Save & finish" : "Save & next")
+                            .disabled(audio.isRecording || audio.isStarting || audio.isPreparingRecording)
+                        Button(audio.usableRecording && reviewedGeneration != audio.takeGeneration ? "Reviewing…" :
+                               feedback?.hasScore == true ? (index + 1 == cards.count ? "Save & finish" : "Save & next")
                                : "Save without score") {
                             saveRecording(card)
                         }
                         .buttonStyle(.borderedProminent)
-                        .disabled(!audio.usableRecording)
+                        .disabled(!audio.usableRecording || reviewedGeneration != audio.takeGeneration)
                     } else {
                         Button(selected == nil ? "Skip" : index + 1 == cards.count ? "Finish" : "Next") {
                             advance()
@@ -273,63 +273,6 @@ struct NativeFocusedAssessmentSession: View {
         }
     }
 
-    @ViewBuilder private func speaking(_ card: NativeFocusedAssessmentCard) -> some View {
-        if card.kind == .spokenRecall && !audio.usableRecording {
-            Text(card.item.english).font(.largeTitle.weight(.semibold))
-        } else {
-            NativeSpeechWord(polish: card.item.polish, feedback: feedback,
-                             meaning: audio.usableRecording ? card.item.english : nil)
-                .font(.largeTitle.weight(.semibold))
-        }
-        if audio.isRecording {
-            Button {
-                audio.stopRecording()
-            } label: {
-                Label("Stop", systemImage: "stop.fill")
-            }
-            .buttonStyle(.borderedProminent).tint(.red)
-        } else if !audio.usableRecording {
-            Button {
-                audio.requestPronunciationRecord(reviewer: reviewer,
-                    eligible: card.item.referenceReview != "practice_only")
-            } label: {
-                Label(audio.hasRecording ? "Record again" : "Record", systemImage: "mic")
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(audio.isStarting || audio.isPreparingRecording)
-        }
-        if audio.isStarting {
-            ProgressView("Preparing microphone…")
-        } else if audio.isPreparingRecording {
-            ProgressView("Checking recording…")
-        }
-        if audio.hasRecording && !audio.isRecording {
-            NativeSpeechPracticePanel(item: card.item, audio: audio, feedback: $feedback,
-                onReviewPhase: { generation, finished in
-                    guard audio.takeGeneration == generation else { return }
-                    reviewedGeneration = finished ? generation : nil
-                }, allowsRetake: false)
-                .id(card.id)
-        }
-        // Reference playback is withheld until the first usable take.
-        // That take is not overwritten after the answer has been revealed.
-        if audio.usableRecording {
-            HStack {
-                Button {
-                    audio.playReference(card.item, rate: 1)
-                } label: {
-                    Label("Hear Polish", systemImage: "play.circle")
-                }
-                Button {
-                    audio.playRecording()
-                } label: {
-                    Label("Replay", systemImage: "play.fill")
-                }
-            }
-            .buttonStyle(.bordered)
-        }
-    }
-
     private func submit(_ option: String, card: NativeFocusedAssessmentCard) {
         guard selected == nil, current?.id == card.id, card.acceptsAnswer(option),
               let evidence = kind.evidence,
@@ -346,7 +289,8 @@ struct NativeFocusedAssessmentSession: View {
     }
 
     private func saveRecording(_ card: NativeFocusedAssessmentCard) {
-        guard kind.isRecordedSpeech, audio.usableRecording else { return }
+        guard kind.isRecordedSpeech, current?.id == card.id, audio.usableRecording,
+              reviewedGeneration == audio.takeGeneration else { return }
         NativePracticeSubmission.commit(store: learner, item: card.item, mode: .speak,
                                         understood: nil, evidence: kind.evidence) {
             answered += 1
