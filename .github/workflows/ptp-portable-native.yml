@@ -1,0 +1,24 @@
+name: PTP portable native pronunciation tests
+on:
+  pull_request:
+    paths:
+      - "v3/ios/Sources/**"
+      - "v3/ios/Tests/**"
+      - "v3/ios/scripts/test-portable-native.sh"
+      - ".github/workflows/ptp-portable-native.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ptp-portable-native-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  portable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run existing pure Swift tests without macOS runner or model download
+        run: bash v3/ios/scripts/test-portable-native.sh

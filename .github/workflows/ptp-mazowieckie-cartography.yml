@@ -1,0 +1,134 @@
+name: Mazowieckie regional vector preparation
+# Owner decision 2026-12-01: defer detailed GIS; explicit manual research only.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scope:
+    if: github.repository == 'AndrewDionne/LearnPolish' && (github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ai/v3/swiftui-local-first'))
+    runs-on: ubuntu-latest
+    outputs:
+      smoke: ${{ steps.changed.outputs.smoke }}
+      prepare: ${{ steps.changed.outputs.prepare }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: changed
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
+          BEFORE: ${{ github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT" == workflow_dispatch ]]; then
+            echo "smoke=true" >> "$GITHUB_OUTPUT"
+            echo "prepare=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          START="$BASE"
+          if [[ "$ACTION" == synchronize ]]; then
+            START="$BEFORE"
+          fi
+          if [[ ! "$START" =~ ^[0-9a-f]{40}$ || ! "$HEAD" =~ ^[0-9a-f]{40}$ ]] ||
+             ! git cat-file -e "$START^{commit}" 2>/dev/null ||
+             ! git cat-file -e "$HEAD^{commit}" 2>/dev/null; then
+            echo "No exact changed-source range; use explicit workflow dispatch for a new data preparation."
+            echo "smoke=false" >> "$GITHUB_OUTPUT"
+            echo "prepare=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          CHANGED="$(git diff --name-only "$START" "$HEAD")"
+          if grep -Eq '^v3/cartography/|^\.github/workflows/ptp-mazowieckie-cartography\.yml
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pinned GIS conversion dependencies
+        run: python -m pip install 'geopandas==1.1.1' 'pyogrio==0.11.1' 'shapely==2.1.1' 'numpy==2.2.6'
+      - name: Exercise actual GIS conversion on small synthetic shapefiles
+        run: python -m unittest discover -s v3/cartography -p 'test_*.py' -v
+      - name: Download fixed public regional source
+        if: needs.scope.outputs.prepare == 'true'
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 2 --max-time 600 \
+            https://download.geofabrik.de/europe/poland/mazowieckie-261101-free.shp.zip \
+            -o "$RUNNER_TEMP/mazowieckie-261101-free.shp.zip"
+      - name: Produce bounded cartography and provenance
+        if: needs.scope.outputs.prepare == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/mazowieckie-data"
+          python v3/cartography/build_mazowieckie_detail.py \
+            --archive "$RUNNER_TEMP/mazowieckie-261101-free.shp.zip" \
+            --base v3/content/expedition/mazowieckie-map.json \
+            --output "$RUNNER_TEMP/mazowieckie-data/mazowieckie-detail.json" \
+            | tee "$RUNNER_TEMP/mazowieckie-data/receipt.json"
+          cp v3/cartography/OSM_DATA_NOTICE.md "$RUNNER_TEMP/mazowieckie-data/README.md"
+          cat "$RUNNER_TEMP/mazowieckie-data/receipt.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload derived ODbL map separately for inspection
+        if: needs.scope.outputs.prepare == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mazowieckie-detail-261101
+          path: ${{ runner.temp }}/mazowieckie-data/
+          if-no-files-found: error
+          retention-days: 30
+ <<<"$CHANGED"; then
+            echo "smoke=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "smoke=false" >> "$GITHUB_OUTPUT"
+          fi
+          if grep -Fxq 'v3/cartography/build_mazowieckie_detail.py' <<<"$CHANGED"; then
+            echo "prepare=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prepare=false" >> "$GITHUB_OUTPUT"
+          fi
+  prepare:
+    needs: scope
+    if: needs.scope.outputs.smoke == 'true' || needs.scope.outputs.prepare == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pinned GIS conversion dependencies
+        run: python -m pip install 'geopandas==1.1.1' 'pyogrio==0.11.1' 'shapely==2.1.1' 'numpy==2.2.6'
+      - name: Download fixed public regional source
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 2 --max-time 600 \
+            https://download.geofabrik.de/europe/poland/mazowieckie-261101-free.shp.zip \
+            -o "$RUNNER_TEMP/mazowieckie-261101-free.shp.zip"
+      - name: Produce bounded cartography and provenance
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/mazowieckie-data"
+          python v3/cartography/build_mazowieckie_detail.py \
+            --archive "$RUNNER_TEMP/mazowieckie-261101-free.shp.zip" \
+            --base v3/content/expedition/mazowieckie-map.json \
+            --output "$RUNNER_TEMP/mazowieckie-data/mazowieckie-detail.json" \
+            | tee "$RUNNER_TEMP/mazowieckie-data/receipt.json"
+          cp v3/cartography/OSM_DATA_NOTICE.md "$RUNNER_TEMP/mazowieckie-data/README.md"
+          cat "$RUNNER_TEMP/mazowieckie-data/receipt.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload derived ODbL map separately for inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: mazowieckie-detail-261101
+          path: ${{ runner.temp }}/mazowieckie-data/
+          if-no-files-found: error
+          retention-days: 30

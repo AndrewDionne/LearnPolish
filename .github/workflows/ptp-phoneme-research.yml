@@ -1,0 +1,117 @@
+name: PTP bounded public phoneme research
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/ptp-phoneme-research.yml"
+      - "v3/research/reference_smoke.py"
+      - "v3/research/model_inventory.py"
+      - "v3/research/dictionary_coverage.py"
+      - "v3/research/ctc_alignment.py"
+      - "v3/research/phoneme_probe.py"
+      - "v3/research/ctc_sequence.py"
+      - "v3/research/contrast_evidence.py"
+      - "docs/sets/**"
+      - "docs/static/**/*.mp3"
+      - "v2/content/**"
+      - "v2/frontend/scripts/prepare-content.mjs"
+      - "v2/frontend/scripts/pronunciation-segments.mjs"
+      - "v3/research/research_scope.sh"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.changed.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check actual PR update dependencies (fail open)
+        id: changed
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_ACTION: ${{ github.event.action }}
+          BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          bash v3/research/research_scope.sh \
+            '.github/workflows/ptp-phoneme-research.yml' \
+            'v3/research/reference_smoke.py' \
+            'v3/research/model_inventory.py' \
+            'v3/research/dictionary_coverage.py' \
+            'v3/research/ctc_alignment.py' \
+            'v3/research/phoneme_probe.py' \
+            'v3/research/ctc_sequence.py' \
+            'v3/research/contrast_evidence.py' \
+            'docs/sets/**' \
+            'docs/static/**/*.mp3' \
+            'v2/content/**' \
+            'v2/frontend/scripts/prepare-content.mjs' \
+            'v2/frontend/scripts/pronunciation-segments.mjs' \
+            'v3/research/research_scope.sh'
+  research:
+    needs: scope
+    concurrency:
+      group: ptp-public-phoneme-${{ github.ref }}
+      cancel-in-progress: false
+    if: needs.scope.outputs.run == 'true' && github.repository == 'AndrewDionne/LearnPolish' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_HUB_DISABLE_IMPLICIT_TOKEN: "1"
+      MODEL_REVISION: cf4fcb8060f9b906b150011b179d668f1cc07df2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile existing public reference inventory
+        run: node v2/frontend/scripts/prepare-content.mjs
+      - name: Audit real Polish dictionary and public model vocabulary
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ptp-model"
+          DICT_REV="9cbc4c96af41b8a0acbd98eb75888839af9f1e17"
+          [[ "$DICT_REV" =~ ^[0-9a-f]{40}$ ]]
+          curl --fail --location --retry 2 --max-time 120 "https://raw.githubusercontent.com/MontrealCorpusTools/mfa-models/$DICT_REV/dictionary/polish/mfa/polish_mfa.dict" -o "$RUNNER_TEMP/polish.tsv"
+          curl --fail --location --retry 2 --max-time 60 "https://huggingface.co/facebook/wav2vec2-xlsr-53-espeak-cv-ft/resolve/$MODEL_REVISION/vocab.json" -o "$RUNNER_TEMP/ptp-model/vocab.json"
+          echo "Dictionary upstream revision: $DICT_REV"
+          echo "dd733a494f686d4902eeea53ddc8660e0059c2962987e3095982911f13a44068  $RUNNER_TEMP/polish.tsv" | sha256sum -c -
+          sha256sum "$RUNNER_TEMP/ptp-model/vocab.json"
+          python v3/research/model_inventory.py --manifest v2/frontend/public/generated/lessons.json --dictionary "$RUNNER_TEMP/polish.tsv" --vocab "$RUNNER_TEMP/ptp-model/vocab.json"
+      - name: Install CPU-only research dependencies
+        run: |
+          python -m pip install --disable-pip-version-check --index-url https://download.pytorch.org/whl/cpu 'torch==2.6.0'
+          python -m pip install --disable-pip-version-check 'transformers==4.51.3' 'numpy<2' phonemizer
+          python -m pip install --disable-pip-version-check 'imageio-ffmpeg==0.6.0'
+          python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())'
+          python -c 'import torch, transformers; print(torch.__version__, transformers.__version__)'
+      - name: Download pinned public checkpoint (no account, no inference API)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in config.json preprocessor_config.json tokenizer_config.json special_tokens_map.json pytorch_model.bin; do
+            curl --fail --location --retry 1 --max-time 300 "https://huggingface.co/facebook/wav2vec2-xlsr-53-espeak-cv-ft/resolve/$MODEL_REVISION/$f" -o "$RUNNER_TEMP/ptp-model/$f"
+          done
+      - name: Run actual acoustic inference on existing public lesson reference files
+        env:
+          HF_HUB_OFFLINE: "1"
+          TRANSFORMERS_OFFLINE: "1"
+        run: |
+          set -euo pipefail
+          python v3/research/reference_smoke.py --manifest v2/frontend/public/generated/lessons.json --dictionary "$RUNNER_TEMP/polish.tsv" --model-dir "$RUNNER_TEMP/ptp-model" --revision "$MODEL_REVISION" | tee "$RUNNER_TEMP/reference-smoke.json"
+      - name: Publish aggregate research-only receipt
+        if: success()
+        run: cat "$RUNNER_TEMP/reference-smoke.json" >> "$GITHUB_STEP_SUMMARY"

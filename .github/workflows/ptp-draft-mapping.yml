@@ -1,0 +1,100 @@
+name: PTP draft phonetic mapping
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/ptp-draft-mapping.yml"
+      - "v3/research/draft_phonetic_targets.py"
+      - "v3/research/g2p_candidates.py"
+      - "v3/research/test_g2p_candidates.py"
+      - "v3/research/test_draft_phonetic_targets.py"
+      - "v3/research/dictionary_coverage.py"
+      - "v3/research/phonetic_targets.py"
+      - "v3/research/research_scope.sh"
+      - "docs/sets/**"
+      - "docs/static/**/*.mp3"
+      - "v2/content/**"
+      - "v2/frontend/scripts/prepare-content.mjs"
+      - "v2/frontend/scripts/pronunciation-segments.mjs"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.changed.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check changed mapping dependencies
+        id: changed
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_ACTION: ${{ github.event.action }}
+          BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          bash v3/research/research_scope.sh \
+            '.github/workflows/ptp-draft-mapping.yml' \
+            'v3/research/draft_phonetic_targets.py' \
+            'v3/research/g2p_candidates.py' \
+            'v3/research/test_g2p_candidates.py' \
+            'v3/research/test_draft_phonetic_targets.py' \
+            'v3/research/dictionary_coverage.py' \
+            'v3/research/phonetic_targets.py' \
+            'v3/research/research_scope.sh' \
+            'docs/sets/**' \
+            'docs/static/**/*.mp3' \
+            'v2/content/**' \
+            'v2/frontend/scripts/prepare-content.mjs' \
+            'v2/frontend/scripts/pronunciation-segments.mjs'
+  mapping:
+    needs: scope
+    if: needs.scope.outputs.run == 'true' && github.repository == 'AndrewDionne/LearnPolish' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate source-bound draft mapping
+        run: |
+          python3 -m unittest discover -s v3/research -p 'test_draft_phonetic_targets.py' -v
+          python3 -m unittest discover -s v3/research -p 'test_g2p_candidates.py' -v
+      - name: Compile existing public curriculum
+        run: node v2/frontend/scripts/prepare-content.mjs
+      - name: Fetch exact upstream unweighted Polish dictionary
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 2 --max-time 120 "https://raw.githubusercontent.com/MontrealCorpusTools/mfa-models/9cbc4c96af41b8a0acbd98eb75888839af9f1e17/dictionary/polish/mfa/polish_mfa.dict" -o "$RUNNER_TEMP/polish.tsv"
+          echo "dd733a494f686d4902eeea53ddc8660e0059c2962987e3095982911f13a44068  $RUNNER_TEMP/polish.tsv" | sha256sum -c -
+      - name: Generate original curriculum ownership drafts
+        run: |
+          set -euo pipefail
+          python3 v3/research/draft_phonetic_targets.py --manifest v2/frontend/public/generated/lessons.json --dictionary "$RUNNER_TEMP/polish.tsv" --output "$RUNNER_TEMP/draft-targets.json" | tee "$RUNNER_TEMP/mapping-receipt.jsonl"
+          cat "$RUNNER_TEMP/mapping-receipt.jsonl" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Fetch pinned Polish grapheme-to-phoneme transducer (CC BY 4.0)
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/polish-g2p"
+          BASE="https://huggingface.co/MontrealCorpusTools/polish_mfa/resolve/5026bb1ee238f0b4ebb2a61691ead7aedf4ec361/g2p/polish_mfa"
+          for f in model.fst meta.json graphemes.sym phones.sym; do
+            curl --fail --location --retry 1 --max-time 120 --max-filesize 50000000 "$BASE/$f" -o "$RUNNER_TEMP/polish-g2p/$f"
+          done
+          echo "6cd154e2550106e71660ebb55442698ebd9203171c17fe28659a12ef6658d667  $RUNNER_TEMP/polish-g2p/model.fst" | sha256sum -c -
+          python -m pip install --disable-pip-version-check --only-binary=:all: 'pynini==2.1.7'
+      - name: Generate separately labelled missing-word draft candidates
+        run: |
+          set -euo pipefail
+          python v3/research/g2p_candidates.py --manifest v2/frontend/public/generated/lessons.json --dictionary "$RUNNER_TEMP/polish.tsv" --model-dir "$RUNNER_TEMP/polish-g2p" --output "$RUNNER_TEMP/g2p-candidates.json" | tee "$RUNNER_TEMP/g2p-receipt.json"
+          cat "$RUNNER_TEMP/g2p-receipt.json" >> "$GITHUB_STEP_SUMMARY"
+      # Drafts are ephemeral, no learner data, no acoustic weights or speech corpus download.
