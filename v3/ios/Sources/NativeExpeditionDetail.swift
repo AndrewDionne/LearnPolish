@@ -147,22 +147,24 @@ struct NativeExpeditionDetailPaths {
         footprints = groups
     }
 
+    /// A quiet geographic backdrop, not a road atlas. Preserve major natural
+    /// features and corridors; leave detailed local streets in the source
+    /// asset for learning-path derivation rather than display.
     func draw(context:GraphicsContext,origin:CGPoint,scale:CGFloat) {
         guard scale > 0 else { return }
         var map = context
         map.translateBy(x:origin.x,y:origin.y)
         map.scaleBy(x:scale,y:scale)
-        map.fill(forest,with:.color(Color(red:0.79,green:0.80,blue:0.78)),style:FillStyle(eoFill:true))
-        map.fill(water,with:.color(Color(red:0.85,green:0.85,blue:0.84)),style:FillStyle(eoFill:true))
-        map.fill(settlement,with:.color(Color(red:0.34,green:0.35,blue:0.34)),style:FillStyle(eoFill:true))
-        map.stroke(waterways,with:.color(Color(red:0.65,green:0.67,blue:0.66)),
-            style:StrokeStyle(lineWidth:0.65/scale,lineCap:.round,lineJoin:.round))
-        map.stroke(local,with:.color(Color(red:0.83,green:0.83,blue:0.82)),
-            style:StrokeStyle(lineWidth:0.26/scale,lineCap:.round,lineJoin:.round))
-        map.stroke(primary,with:.color(Color(red:0.75,green:0.75,blue:0.74)),
-            style:StrokeStyle(lineWidth:0.38/scale,lineCap:.round,lineJoin:.round))
-        map.stroke(highway,with:.color(Color(red:0.66,green:0.67,blue:0.65)),
-            style:StrokeStyle(lineWidth:0.55/scale,lineCap:.round,lineJoin:.round))
+        map.fill(forest,with:.color(Color(red:0.90,green:0.91,blue:0.88)),style:FillStyle(eoFill:true))
+        map.fill(water,with:.color(Color(red:0.88,green:0.90,blue:0.90)),style:FillStyle(eoFill:true))
+        // Non-learning settlements are deliberately quiet.
+        map.fill(settlement,with:.color(Color(white:0.89)),style:FillStyle(eoFill:true))
+        map.stroke(waterways,with:.color(Color(red:0.79,green:0.82,blue:0.82)),
+            style:StrokeStyle(lineWidth:0.45/scale,lineCap:.round,lineJoin:.round))
+        map.stroke(primary,with:.color(Color(white:0.88)),
+            style:StrokeStyle(lineWidth:0.30/scale,lineCap:.round,lineJoin:.round))
+        map.stroke(highway,with:.color(Color(white:0.81)),
+            style:StrokeStyle(lineWidth:0.45/scale,lineCap:.round,lineJoin:.round))
     }
 
     func drawFootprint(_ name:String,color:Color,context:GraphicsContext,origin:CGPoint,scale:CGFloat) {
@@ -182,7 +184,7 @@ struct NativeExpeditionDetailPaths {
             map.fill(footprint,with:.color(color),style:FillStyle(eoFill:true))
         } else {
             map.fill(footprint,with:.color(color),style:FillStyle(eoFill:true))
-            map.stroke(footprint,with:.color(Color(white:0.21)),
+            map.stroke(footprint,with:.color(color),
                 style:StrokeStyle(lineWidth:0.28/scale,lineCap:.round,lineJoin:.round))
         }
 
