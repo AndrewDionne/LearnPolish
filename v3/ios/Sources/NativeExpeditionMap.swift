@@ -386,7 +386,12 @@ struct NativeMazowieckieExpeditionView: View {
     @State private var selectedID:String?
     @State private var atlas:NativeExpeditionDetailPaths?
     @State private var attemptedAtlasLoad = false
-    @State private var overview = false
+    @State private var overview:Bool
+
+    init(compact:Bool = false, startsInOverview:Bool = false) {
+        self.compact = compact
+        _overview = State(initialValue:startsInOverview)
+    }
     @State private var pan:CGSize = .zero
     @GestureState private var translation:CGSize = .zero
     private var stops:[NativeExpeditionMap.Stop] { learner.expeditionStops }
@@ -746,13 +751,15 @@ struct NativeMazowieckieExpeditionView: View {
                         }
                     }
                     for (index,branch) in map.branches.enumerated() {
-                        guard stops.contains(where:{ $0.id == branch.anchorNodeID && $0.complete }) else { continue }
+                        let unlocked = stops.contains(where:{ $0.id == branch.anchorNodeID && $0.complete })
                         let side = corridorPath(map.corridors.branches[index],viewport:viewport)
-                        context.stroke(side,with:.color(NativeExpeditionInk.ahead),
+                        context.stroke(side,with:.color(NativeExpeditionInk.ahead.opacity(unlocked ? 0.9 : 0.45)),
                             style:StrokeStyle(lineWidth:1,lineCap:.round,dash:[2,4]))
                         let p = viewport.point(branch.point)
-                        context.stroke(Path(ellipseIn:CGRect(x:p.x-4,y:p.y-4,width:8,height:8)),
-                            with:.color(NativeExpeditionInk.completed),lineWidth:1.5)
+                        let symbol = Path(roundedRect:CGRect(x:p.x-3.5,y:p.y-3.5,width:7,height:7),cornerRadius:1.5)
+                        context.fill(symbol,with:.color(.white))
+                        context.stroke(symbol,with:.color(unlocked ? NativeExpeditionInk.completed : NativeExpeditionInk.ahead),
+                            lineWidth:1.4)
                     }
                     // Highlight every learning settlement, including future
                     // towns. Real footprints retain geographic scale; compact
@@ -797,13 +804,21 @@ struct NativeMazowieckieExpeditionView: View {
                     .accessibilityLabel(stop.destination.name + ", " + stop.node.title)
                     .accessibilityValue(stop.complete ? "Visited" : stop.id == next?.id ? "Next" : "Ahead")
                 }
-                let labelCandidates = visible.map { stop in
+                let visibleBranches = map.branches.filter { branch in
+                    let p = viewport.point(branch.point)
+                    return p.x >= 8 && p.y >= 8 && p.x <= size.width-8 && p.y <= size.height-8
+                }
+                let mainLabels = visible.map { stop in
                     NativeExpeditionMapPresentation.LabelCandidate(id:stop.id,name:stop.destination.name,
                         point:viewport.point(stop.destination.point),
                         priority:stop.id == next?.id ? 5 : stop.id == selectedID ? 4 :
                             stop.id == last?.id ? 3 : stop.destination.milestone ? 2 : 1)
                 }
-                ForEach(NativeExpeditionMapPresentation.labels(labelCandidates,size:size)) { label in
+                let sideLabels = visibleBranches.map { branch in
+                    NativeExpeditionMapPresentation.LabelCandidate(id:branch.id,name:branch.name,
+                        point:viewport.point(branch.point),priority:branchID == branch.id ? 4 : 0)
+                }
+                ForEach(NativeExpeditionMapPresentation.labels(mainLabels+sideLabels,size:size)) { label in
                     Text(label.name)
                         .font(.caption2.weight(label.priority >= 2 ? .semibold : .regular))
                         .foregroundStyle(Color(white:0.15))
@@ -812,25 +827,15 @@ struct NativeMazowieckieExpeditionView: View {
                         .fixedSize().position(label.center)
                         .allowsHitTesting(false).accessibilityHidden(true).zIndex(4)
                 }
-                ForEach(available.filter { branch in
+                ForEach(visibleBranches) { branch in
+                    let unlocked = available.contains { $0.id == branch.id }
                     let p = viewport.point(branch.point)
-                    return !overview && p.x >= 14 && p.y >= 14 && p.x <= size.width-14 && p.y <= size.height-14
-                }) { branch in
-                    let p = viewport.point(branch.point)
-                    Button { selectBranch(branch) } label: {
-                        Circle().strokeBorder(NativeExpeditionInk.completed,lineWidth:2)
-                            .background(Color.white,in:Circle())
-                            .frame(width:12,height:12)
-                            .frame(width:28,height:28)
-                            .contentShape(Rectangle())
+                    Button { if unlocked { selectBranch(branch) } } label: {
+                        Color.clear.frame(width:26,height:26).contentShape(Rectangle())
                     }.buttonStyle(.plain).position(p)
+                    .disabled(!unlocked)
                     .accessibilityLabel(branch.name + ", optional " + branch.kind.title)
-                    if branchID == branch.id {
-                        Text(branch.name).font(.caption2.weight(.medium))
-                            .foregroundStyle(Color(white:0.15)).shadow(color:.white,radius:1)
-                            .position(x:min(size.width-48,max(48,p.x)),y:max(15,p.y-21))
-                            .allowsHitTesting(false)
-                    }
+                    .accessibilityValue(unlocked ? "Unlocked" : "Locked")
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius:18))
