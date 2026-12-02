@@ -77,7 +77,8 @@ import XCTest
         let view = NativeExpeditionViewport.local(size:CGSize(width:350,height:320),
             mapWidth:1000,mapHeight:1041.7,points:points)
         XCTAssertGreaterThan(view.zoom,1)
-        XCTAssertLessThanOrEqual(view.zoom,4)
+        XCTAssertLessThanOrEqual(view.zoom,NativeExpeditionViewport.maximumZoom)
+        XCTAssertGreaterThan(view.zoom,4)
         for point in points {
             let p = view.point(point)
             XCTAssertTrue((0...350).contains(p.x))
@@ -277,6 +278,66 @@ import XCTest
         XCTAssertTrue(unintroduced.isEmpty)
         XCTAssertEqual(learner.adaptiveJourneyCoveredCount,0)
         XCTAssertEqual(learner.expedition.totalXP,0)
+    }
+
+    func testGameMapStatsFollowAll36CoveragePrefixesNotXP() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:dir) }
+        let learner = LocalLearningStore(storageURL:dir.appendingPathComponent("learner.json"))
+        let map = try XCTUnwrap(learner.learningExpeditionMap)
+        let journey = try XCTUnwrap(learner.unifiedJourney)
+        for prefix in 0...35 {
+            let stops = map.stops(journey:journey,coveredPrefix:prefix)
+            let stats = NativeExpeditionStatistics(stops:stops,branches:map.branches,xp:900)
+            XCTAssertEqual(stats.visited,prefix)
+            XCTAssertEqual(stats.destinations,35)
+            XCTAssertEqual(stats.milestones,[3,8,16,20,24,28,31,35].filter { $0 <= prefix }.count)
+            XCTAssertEqual(stats.milestoneTotal,8)
+            XCTAssertEqual(stats.sideTripTotal,8)
+            XCTAssertEqual(stats.unlockedSideTrips,map.branches.filter { journey.nodes.prefix(prefix).map(\.id).contains($0.anchorNodeID) }.count)
+            XCTAssertEqual(stats.completedJourneys,prefix == 35 ? 1 : 0)
+            XCTAssertEqual(stats.authoredJourneys,1)
+            XCTAssertEqual(stats.xp,900)
+        }
+        let missing = NativeExpeditionStatistics(stops:[],branches:[],xp:900)
+        XCTAssertEqual(missing.completedJourneys,0)
+        XCTAssertEqual(missing.authoredJourneys,0)
+    }
+
+    func testGameMapMarkerHierarchyAndLabelPlacement() {
+        let smaller = NativeExpeditionMapPresentation.markerRadius(name:"Small town",milestone:false,footprintArea:1)
+        let large = NativeExpeditionMapPresentation.markerRadius(name:"Large town",milestone:true,footprintArea:400)
+        let warsaw = NativeExpeditionMapPresentation.markerRadius(name:"Warszawa",milestone:true,footprintArea:nil)
+        XCTAssertLessThan(smaller,large)
+        XCTAssertLessThan(large,warsaw)
+        let candidates:[NativeExpeditionMapPresentation.LabelCandidate] = [
+            .init(id:"next",name:"Warszawa",point:CGPoint(x:160,y:170),priority:5),
+            .init(id:"small",name:"Pruszków",point:CGPoint(x:169,y:175),priority:1),
+            .init(id:"north",name:"Płock",point:CGPoint(x:90,y:95),priority:2)
+        ]
+        let size = CGSize(width:350,height:360)
+        let labels = NativeExpeditionMapPresentation.labels(candidates,size:size)
+        XCTAssertEqual(labels.first?.id,"next")
+        XCTAssertEqual(Set(labels.map(\.id)).count,labels.count)
+        XCTAssertTrue(labels.allSatisfy { CGRect(origin:.zero,size:size).contains($0.center) })
+        XCTAssertTrue(labels.contains { $0.id == "north" })
+    }
+
+    func testTighterLocalCameraKeepsEveryAdjacentPairOnScreen() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:dir) }
+        let learner = LocalLearningStore(storageURL:dir.appendingPathComponent("learner.json"))
+        let map = try XCTUnwrap(learner.learningExpeditionMap)
+        let size = CGSize(width:350,height:360)
+        for prefix in 0...35 {
+            let points = [prefix > 0 ? map.destinations[prefix-1].point : nil,
+                          prefix < 35 ? map.destinations[prefix].point : nil].compactMap { $0 }
+            let viewport = NativeExpeditionViewport.local(size:size,mapWidth:CGFloat(map.width),
+                mapHeight:CGFloat(map.height),points:points)
+            for point in points {
+                XCTAssertTrue(CGRect(origin:.zero,size:size).contains(viewport.point(point)))
+            }
+        }
     }
 
 }
