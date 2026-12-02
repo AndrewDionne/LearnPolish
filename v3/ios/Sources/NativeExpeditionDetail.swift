@@ -118,6 +118,7 @@ struct NativeExpeditionDetailPaths {
     let primary: Path
     let local: Path
     let footprints: [String:Path]
+    let footprintAreas: [String:CGFloat]
 
     init(_ detail:NativeExpeditionDetail, grouping:NativeExpeditionFootprints? = nil) {
         func path(_ lines:[NativeExpeditionDetail.Line],closed:Bool=false) -> Path {
@@ -137,14 +138,28 @@ struct NativeExpeditionDetailPaths {
         highway = path(detail.roads["highway"] ?? [])
         primary = path(detail.roads["primary"] ?? [])
         local = path(detail.roads["local"] ?? [])
+        // Polygon ring areas in the existing projected units. The first
+        // ring is the exterior and subsequent rings are holes.
+        func area(_ ring:NativeExpeditionDetail.Line) -> Double {
+            abs(zip(ring,ring.dropFirst()).reduce(0.0) { sum,pair in
+                sum + pair.0[0]*pair.1[1] - pair.1[0]*pair.0[1]
+            }) / 2
+        }
         var groups: [String:Path] = [:]
+        var areas: [String:CGFloat] = [:]
         if let grouping {
             for (name,indices) in grouping.towns where !indices.isEmpty {
                 guard indices.allSatisfy({ detail.settlements.indices.contains($0) }) else { continue }
                 groups[name] = path(indices.flatMap { detail.settlements[$0] },closed:true)
+                areas[name] = CGFloat(indices.reduce(0.0) { sum,index in
+                    let polygon = detail.settlements[index]
+                    guard let outer = polygon.first else { return sum }
+                    return sum + max(0,area(outer)-polygon.dropFirst().reduce(0.0) { $0 + area($1) })
+                })
             }
         }
         footprints = groups
+        footprintAreas = areas
     }
 
     /// A quiet geographic backdrop, not a road atlas. Preserve major natural
