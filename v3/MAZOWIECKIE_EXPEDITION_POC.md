@@ -1,5 +1,13 @@
 # Mazowieckie learning expedition — proof of concept
 
+## CONTROLLING OWNER PHYSICAL REVIEW — M16 game-map hierarchy and national expedition (2026-12-02)
+
+Owner reports the physical map is "pretty great", but the detailed cartography has gone too far toward a navigation map. Retain the genuine geographic base and approved Warsaw-final M14 route; reduce passive detail and make the learning destinations, their relative sizes and actual locations immediately identifiable. Home remains local by default, with a tighter local focus and full current voivodeship overview. Untravelled game path must be dashed, including the highlighted next leg; covered route solid. Expedition defaults to the full national Poland map, with current Mazowieckie voivodeship highlighted. Other voivodeships remain quiet future areas, not selectable learning journeys. Show actual learner game statistics: visited cities out of 35, reached milestones out of 8, unlocked side trips (not false visits), completed journeys out of 1 authored journey, personal XP separate from coverage. Retain source IDs, 42 offline corridors, 43-town footprint geometry and existing practice/remediation flows. Hide legacy duplicate XP map from the primary expedition UI; retain underlying XP records and APIs. Do not invent population data, completed side trips or future curricula.
+
+Implementation tranche: M16A simplify passive atlas and tighten local viewport while preserving current/next visibility; M16B destination visual hierarchy and readable collision-aware labels in local/full-region modes, all main stops visible and selectable via map or itinerary; M16C national default and genuine progress statistics; M16D integrated regression and cumulative native/physical review. Existing accepted simulator candidate `2a4896f998d85703145382e5ed3fc01dff0891b4` remains the comparison baseline. User's map feedback is not blanket physical acceptance of every earlier learning flow. No change to Warsaw final capstone, map palette or curriculum.
+
+---
+
 ## CONTROLLING OWNER APPROVAL — Warsaw final capstone (2026-12-01)
 
 Owner approved the revised route and three refinements: cleaner geographic loop, substantial major-city formative reviews, and road-corridor-following visual connections. Warszawa MUST be the last destination, not an early milestone. Preserve M08 atlas style, M09 Warsaw density, original learning IDs/order and saved progress, blue covered/yellow next/grey ahead; no new colours or map redesign.
