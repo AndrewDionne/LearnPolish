@@ -187,7 +187,8 @@ struct NativeExpeditionViewport {
     var fitScale: CGFloat {
         min(max(1,size.width-2*padding)/mapWidth,max(1,size.height-2*padding)/mapHeight)
     }
-    var scale: CGFloat { fitScale * min(4,max(1,zoom)) }
+    static let maximumZoom: CGFloat = 7
+    var scale: CGFloat { fitScale * min(Self.maximumZoom,max(1,zoom)) }
     func clampedPan(_ proposed:CGSize) -> CGSize {
         let horizontal = max(0,(mapWidth*scale-max(1,size.width-2*padding))/2)
         let vertical = max(0,(mapHeight*scale-max(1,size.height-2*padding))/2)
@@ -224,8 +225,8 @@ extension NativeExpeditionViewport {
         let xs = points.map(\.x), ys = points.map(\.y)
         let dx = max(1,(xs.max() ?? first.x)-(xs.min() ?? first.x))
         let dy = max(1,(ys.max() ?? first.y)-(ys.min() ?? first.y))
-        let desired = min(max(1,size.width-116)/CGFloat(dx),max(1,size.height-112)/CGFloat(dy))
-        let zoom = min(4,max(1,desired/fit.fitScale))
+        let desired = min(max(1,size.width-80)/CGFloat(dx),max(1,size.height-80)/CGFloat(dy))
+        let zoom = min(Self.maximumZoom,max(1,desired/fit.fitScale))
         let focus = NativeExpeditionMap.Point(x:((xs.min() ?? first.x)+(xs.max() ?? first.x))/2,
             y:((ys.min() ?? first.y)+(ys.max() ?? first.y))/2)
         let expanded = Self(size:size,mapWidth:mapWidth,mapHeight:mapHeight,zoom:zoom,pan:.zero)
@@ -385,11 +386,11 @@ struct NativeMazowieckieExpeditionView: View {
                         .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                 }
                 mapWindow(map)
-                    .frame(height:compact ? 320 : 420)
+                    .frame(height:compact ? 360 : 440)
                 HStack(spacing:16) {
                     Label("Visited",systemImage:"circle.fill").foregroundStyle(NativeExpeditionInk.completed)
                     Label("Next",systemImage:"circle.fill").foregroundStyle(Color(red:0.60,green:0.40,blue:0.01))
-                    Label("Ahead",systemImage:"circle").foregroundStyle(.secondary)
+                    Label("Untravelled",systemImage:"line.3.horizontal.decrease").foregroundStyle(.secondary)
                 }.font(.caption)
                 if let last, next != nil {
                     Label("Reached \(last.destination.name)",systemImage:"checkmark.circle.fill")
@@ -649,7 +650,7 @@ struct NativeMazowieckieExpeditionView: View {
             let anchor = chosen.flatMap { branch in stops.first { $0.id == branch.anchorNodeID } }
             let localPoints = chosen.map { branch in
                 [anchor?.destination.point,branch.point].compactMap { $0 }
-            } ?? (focusStops.map(\.destination.point) + nearbyBranches(map).map(\.point))
+            } ?? focusStops.map(\.destination.point)
             let local = NativeExpeditionViewport.local(size:size,mapWidth:CGFloat(map.width),
                 mapHeight:CGFloat(map.height),points:localPoints)
             let base = overview ? fit : local
@@ -685,9 +686,9 @@ struct NativeMazowieckieExpeditionView: View {
                             let corridor = map.corridors.main[index-1]
                             let leg = corridorPath(corridor,viewport:viewport)
                             context.stroke(leg,with:.color(ink(stop)),style:StrokeStyle(
-                                lineWidth:state > 0 ? 1.75 : 0.65,
+                                lineWidth:state > 0 ? 2.2 : 1.2,
                                 lineCap:.round,lineJoin:.round,
-                                dash:corridor.kind == "schematic" || state == 0 ? [3,4] : []))
+                                dash:corridor.kind == "schematic" || state != 1 ? [5,4] : []))
                         }
                     }
                     for (index,branch) in map.branches.enumerated() {
