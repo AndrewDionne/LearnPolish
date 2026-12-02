@@ -1,5 +1,15 @@
 # Mazowieckie learning expedition — proof of concept
 
+## CONTROLLING OWNER CLARIFICATION — M17 emphasize playable geography, not cartoon styling
+
+Owner confirms real cartography should remain; increased local zoom may already be sufficient. First pass: keep the rest of the map unchanged, tint every authored travel destination, emphasize only the authored road corridors and enlarge destination presence. Blue = covered main location/path, yellow = active/open travel locations/paths, grey = not yet open. Keep dashed untravelled paths and solid covered paths from the prior feedback. No new palette, invented geography or additional map simplification.
+
+Interpretation for this pass: restore the passive atlas drawing exactly to the physically reviewed M14 baseline (`2a4896f`), since M16's lighter atlas was proposed before this clarification and has not been physically accepted. Retain M16's 7× local camera, local Home/full-region toggle, national Expedition and genuine stats. All 35 main towns and eight optional destinations use real footprints plus bounded screen-space symbols. Available optional branches are yellow, not blue: no durable branch-specific completion receipt exists, so never claim a side trip completed from ordinary practice. The user can decide on any further game styling after this candidate's physical review. Keep Warsaw final, 42 committed road corridors, all learning IDs/progress, source atlas and underlying XP unchanged.
+
+M17A lock palette/state and restore passive drawing; M17B strengthen route strokes, footprint emphasis and adaptive marker/label size; M17C regression and exact-head cumulative native certification, then physical review. M16 national view is retained. M17 is a visual refinement, not new curriculum or route optimization.
+
+---
+
 ## CONTROLLING OWNER PHYSICAL REVIEW — M16 game-map hierarchy and national expedition (2026-12-02)
 
 Owner reports the physical map is "pretty great", but the detailed cartography has gone too far toward a navigation map. Retain the genuine geographic base and approved Warsaw-final M14 route; reduce passive detail and make the learning destinations, their relative sizes and actual locations immediately identifiable. Home remains local by default, with a tighter local focus and full current voivodeship overview. Untravelled game path must be dashed, including the highlighted next leg; covered route solid. Expedition defaults to the full national Poland map, with current Mazowieckie voivodeship highlighted. Other voivodeships remain quiet future areas, not selectable learning journeys. Show actual learner game statistics: visited cities out of 35, reached milestones out of 8, unlocked side trips (not false visits), completed journeys out of 1 authored journey, personal XP separate from coverage. Retain source IDs, 42 offline corridors, 43-town footprint geometry and existing practice/remediation flows. Hide legacy duplicate XP map from the primary expedition UI; retain underlying XP records and APIs. Do not invent population data, completed side trips or future curricula.
