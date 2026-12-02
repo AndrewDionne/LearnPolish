@@ -240,7 +240,7 @@ struct PolandExpeditionView: View {
                     Button { showingRegion = false } label: {
                         Label("All of Poland",systemImage:"chevron.left")
                     }.buttonStyle(.bordered)
-                    NativeMazowieckieExpeditionView()
+                    NativeMazowieckieExpeditionView(startsInOverview:true)
                 } else {
                     NativePolandJourneyOverview(regions:learner.regions,status:status,
                         openMazowieckie:{ showingRegion = true })
