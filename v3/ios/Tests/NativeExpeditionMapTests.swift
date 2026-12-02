@@ -340,4 +340,74 @@ import XCTest
         }
     }
 
+    func testAllAuthoredTravelStatesFollowCoverageAndBranchEligibility() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:dir) }
+        let learner = LocalLearningStore(storageURL:dir.appendingPathComponent("learner.json"))
+        let map = try XCTUnwrap(learner.learningExpeditionMap)
+        let journey = try XCTUnwrap(learner.unifiedJourney)
+        for prefix in 0...35 {
+            let stops = map.stops(journey:journey,coveredPrefix:prefix)
+            let next = stops.first { !$0.complete }
+            let main = stops.map {
+                NativeExpeditionTravelState.main(covered:$0.complete,isNext:$0.id == next?.id)
+            }
+            XCTAssertEqual(main.filter { $0 == .covered }.count,prefix)
+            XCTAssertEqual(main.filter { $0 == .active }.count,prefix < 35 ? 1 : 0)
+            XCTAssertEqual(main.filter { $0 == .locked }.count,max(0,34-prefix))
+            let open = NativeExpeditionReviewPlan.availableBranches(map.branches,stops:stops)
+            let side = map.branches.map { branch in
+                NativeExpeditionTravelState.sideTrip(unlocked:open.contains { $0.id == branch.id })
+            }
+            XCTAssertEqual(side.filter { $0 == .active }.count,open.count)
+            XCTAssertEqual(side.filter { $0 == .locked }.count,8-open.count)
+            XCTAssertFalse(side.contains(.covered))
+        }
+    }
+
+    func testBoldRoutesAndMarkerScaleKeepTravelHierarchy() {
+        for overview in [false,true] {
+            let covered = NativeExpeditionTravelState.covered
+            let active = NativeExpeditionTravelState.active
+            let locked = NativeExpeditionTravelState.locked
+            XCTAssertGreaterThan(active.routeWidth(overview:overview),covered.routeWidth(overview:overview))
+            XCTAssertGreaterThan(covered.routeWidth(overview:overview),locked.routeWidth(overview:overview))
+            XCTAssertGreaterThan(locked.routeWidth(overview:overview),1.2)
+            XCTAssertTrue(covered.routeDash(overview:overview).isEmpty)
+            XCTAssertFalse(covered.routeDash(overview:overview,schematic:true).isEmpty)
+            XCTAssertFalse(active.routeDash(overview:overview).isEmpty)
+            XCTAssertFalse(locked.routeDash(overview:overview).isEmpty)
+            XCTAssertGreaterThan(locked.routeWidth(overview:overview,optional:true),1.0)
+            let small = NativeExpeditionMapPresentation.markerRadius(name:"Town",milestone:false,footprintArea:1,overview:overview)
+            let large = NativeExpeditionMapPresentation.markerRadius(name:"City",milestone:true,footprintArea:400,overview:overview)
+            let warsaw = NativeExpeditionMapPresentation.markerRadius(name:"Warszawa",milestone:true,footprintArea:400,overview:overview)
+            XCTAssertGreaterThan(small,3.2)
+            XCTAssertLessThan(small,large)
+            XCTAssertLessThan(large,warsaw)
+            XCTAssertLessThanOrEqual(warsaw,13)
+        }
+    }
+
+    func testLabelsReserveAmplifiedMarkers() {
+        let candidates:[NativeExpeditionMapPresentation.LabelCandidate] = [
+            .init(id:"capital",name:"Warszawa",point:CGPoint(x:160,y:170),priority:5,radius:13),
+            .init(id:"town",name:"Pruszków",point:CGPoint(x:190,y:184),priority:1,radius:8),
+            .init(id:"other",name:"Płock",point:CGPoint(x:82,y:88),priority:2,radius:11)
+        ]
+        let size = CGSize(width:350,height:360)
+        let placed = NativeExpeditionMapPresentation.labels(candidates,size:size)
+        XCTAssertEqual(placed.first?.id,"capital")
+        for label in placed {
+            guard let source = candidates.first(where:{ $0.id == label.id }) else {
+                XCTFail("Unknown label"); continue
+            }
+            let width = min(max(38,CGFloat(source.name.count)*6.4+8),max(38,size.width-8))
+            let rect = CGRect(x:label.center.x-width/2,y:label.center.y-8.5,width:width,height:17)
+            for candidate in candidates {
+                let r = candidate.radius+2
+                XCTAssertFalse(rect.intersects(CGRect(x:candidate.point.x-r,y:candidate.point.y-r,width:2*r,height:2*r)))
+            }
+        }
+    }
+
 }
