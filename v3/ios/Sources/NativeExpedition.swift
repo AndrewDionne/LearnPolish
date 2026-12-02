@@ -188,102 +188,97 @@ struct NativePolandJourneyOverview: View {
                     .frame(maxWidth:.infinity,alignment:.leading)
                 }.buttonStyle(.bordered)
             }
-            Text("Next voivodeship")
-                .font(.headline)
-            Text("The next region will open with its complete learning journey. Existing optional lessons remain available in the Library.")
-                .font(.subheadline).foregroundStyle(.secondary)
+            Text("Other regions will become available as their learning journeys are developed.")
+                .font(.caption).foregroundStyle(.secondary)
         }
+    }
+}
+
+/// Stats are read-only projections of actual source coverage; unlocked
+/// side trips are not visited cities or completed optional reviews.
+struct NativeExpeditionStatistics: Equatable {
+    let visited: Int
+    let destinations: Int
+    let milestones: Int
+    let milestoneTotal: Int
+    let unlockedSideTrips: Int
+    let sideTripTotal: Int
+    let completedJourneys: Int
+    let authoredJourneys: Int
+    let xp: Int
+
+    init(stops:[NativeExpeditionMap.Stop],branches:[NativeExpeditionMap.Branch],xp:Int) {
+        visited = stops.filter(\.complete).count
+        destinations = stops.count
+        milestones = stops.filter { $0.complete && $0.destination.milestone }.count
+        milestoneTotal = stops.filter { $0.destination.milestone }.count
+        unlockedSideTrips = NativeExpeditionReviewPlan.availableBranches(branches,stops:stops).count
+        sideTripTotal = branches.count
+        authoredJourneys = stops.isEmpty ? 0 : 1
+        completedJourneys = !stops.isEmpty && stops.allSatisfy(\.complete) ? 1 : 0
+        self.xp = xp
     }
 }
 
 struct PolandExpeditionView: View {
     @EnvironmentObject private var learner: LocalLearningStore
-    @State private var overviewChoice: Bool?
+    @State private var showingRegion = false
     private var status: NativeExpeditionJourneyStatus {
         .init(total:learner.expeditionStops.count,
               covered:learner.expeditionStops.filter(\.complete).count)
     }
-    private var showingPoland: Bool { overviewChoice ?? (status == .completed) }
-    private var expedition: LocalExpedition { learner.expedition }
-    private var regions: [PolandRegion] { learner.regions }
+    private var stats: NativeExpeditionStatistics {
+        .init(stops:learner.expeditionStops,
+              branches:learner.learningExpeditionMap?.branches ?? [],
+              xp:learner.expedition.totalXP)
+    }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Picker("Map scale",selection:Binding(
-                    get:{ showingPoland },set:{ overviewChoice = $0 })) {
-                    Text("Mazowieckie").tag(false)
-                    Text("Poland").tag(true)
-                }.pickerStyle(.segmented)
-                if showingPoland {
-                    NativePolandJourneyOverview(regions:regions,status:status,
-                        openMazowieckie:{ overviewChoice = false })
-                } else {
+            VStack(alignment:.leading,spacing:18) {
+                if showingRegion {
+                    Button { showingRegion = false } label: {
+                        Label("All of Poland",systemImage:"chevron.left")
+                    }.buttonStyle(.bordered)
                     NativeMazowieckieExpeditionView()
+                } else {
+                    NativePolandJourneyOverview(regions:learner.regions,status:status,
+                        openMazowieckie:{ showingRegion = true })
                 }
-                Divider()
-                DisclosureGroup("Original XP expedition") {
-                HStack {
-                    VStack(alignment: .leading) {
-                        Text("Your Poland expedition").font(.title2.bold())
-                        Text("Earn personal XP through real practice.")
-                            .foregroundStyle(.secondary)
+                VStack(alignment:.leading,spacing:12) {
+                    Text("Your expedition").font(.title2.bold())
+                    let values = stats
+                    if values.destinations > 0 {
+                        ProgressView(value:Double(values.visited),total:Double(values.destinations))
+                            .tint(NativeExpeditionInk.completed)
+                        Text("\(values.visited) of \(values.destinations) cities visited")
+                            .font(.subheadline).foregroundStyle(.secondary)
                     }
-                    Spacer()
-                    VStack(alignment: .trailing) {
-                        Text("\(expedition.unlocked.count) / 16").font(.title2.bold())
-                        Text("Unlocked").font(.caption).foregroundStyle(.secondary)
+                    LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:10) {
+                        metric("\(values.visited)/\(values.destinations)","Cities visited",symbol:"mappin.circle")
+                        metric("\(values.milestones)/\(values.milestoneTotal)","Milestones reached",symbol:"flag")
+                        metric("\(values.unlockedSideTrips)/\(values.sideTripTotal)","Side trips unlocked",symbol:"arrow.triangle.branch")
+                        metric("\(values.completedJourneys)/\(values.authoredJourneys)","Journeys completed",symbol:"map")
+                        metric("\(values.xp)","Personal XP",symbol:"star")
                     }
+                    Text("Progress is based on learning activities covered. XP is earned through practice and does not unlock future journeys.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
-                GeometryReader { proxy in
-                    ZStack {
-                        ForEach(regions) { region in
-                            RegionOutline(definition: region.path)
-                                .fill(expedition.unlocked.contains(region.id)
-                                      ? Color.teal.opacity(0.65)
-                                      : Color.gray.opacity(0.22))
-                                .overlay {
-                                    RegionOutline(definition: region.path)
-                                        .stroke(expedition.selectedRegion == region.id
-                                                ? Color.indigo : Color.secondary.opacity(0.5),
-                                                lineWidth: expedition.selectedRegion == region.id ? 2.5 : 0.5)
-                                }
-                                .contentShape(RegionOutline(definition: region.path))
-                                .onTapGesture { learner.chooseRegion(region.id) }
-                                .accessibilityLabel(region.name)
-                                .accessibilityAddTraits(.isButton)
-                        }
-                    }
-                    .frame(width: proxy.size.width, height: proxy.size.height)
-                }
-                .aspectRatio(585.0 / 555.0, contentMode: .fit)
-
-                if let chosen = regions.first(where: { $0.id == expedition.selectedRegion }) {
-                    Text(chosen.name).font(.title3.bold())
-                    let earned = expedition.regionTotal(chosen.id)
-                    let goal = expedition.regionCost(chosen.id)
-                    ProgressView(value: Double(min(earned, goal)), total: Double(goal))
-                    Text("\(earned) / \(goal) XP")
-                        .font(.subheadline.monospacedDigit())
-                    if expedition.unlocked.contains(chosen.id) {
-                        Label("Region unlocked", systemImage: "checkmark.circle")
-                    }
-                }
-                Picker("Explore a region", selection: Binding(
-                    get: { expedition.selectedRegion },
-                    set: { learner.chooseRegion($0) }
-                )) {
-                    ForEach(regions) { region in
-                        Text(region.name).tag(region.id)
-                    }
-                }
-                .pickerStyle(.menu)
-                Text("Every region is available to explore. This personal map stays on your device; family XP remains separate.")
-                    .font(.footnote).foregroundStyle(.secondary)
-                }
-            }
-            .padding()
+            }.padding()
         }
         .navigationTitle("Expedition")
+    }
+
+    private func metric(_ value:String,_ title:String,symbol:String) -> some View {
+        VStack(alignment:.leading,spacing:6) {
+            Image(systemName:symbol).foregroundStyle(NativeExpeditionInk.completed)
+                .accessibilityHidden(true)
+            Text(value).font(.title2.bold().monospacedDigit())
+            Text(title).font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth:.infinity,alignment:.leading)
+        .padding(12)
+        .background(.quaternary.opacity(0.35),in:RoundedRectangle(cornerRadius:12))
+        .accessibilityElement(children:.combine)
     }
 }
