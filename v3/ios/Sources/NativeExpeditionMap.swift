@@ -210,6 +210,60 @@ struct NativeExpeditionViewport {
 }
 
 
+/// Screen-space symbols are deliberately schematic, sized by learning
+/// significance and genuine mapped footprint area, not population estimates.
+enum NativeExpeditionMapPresentation {
+    static func markerRadius(name:String,milestone:Bool,footprintArea:CGFloat?) -> CGFloat {
+        if name == "Warszawa" { return 7 }
+        let base:CGFloat = milestone ? 4.8 : 3.2
+        let area = max(0,footprintArea ?? 0)
+        return min(milestone ? 6.3 : 4.6,max(base,CGFloat(sqrt(Double(area)))*0.20))
+    }
+
+    struct LabelCandidate {
+        let id:String
+        let name:String
+        let point:CGPoint
+        let priority:Int
+    }
+    struct PlacedLabel: Identifiable {
+        let id:String
+        let name:String
+        let center:CGPoint
+        let priority:Int
+    }
+
+    /// Deterministic collision-aware placement. Reserve the top-right map
+    /// control and every visible destination marker. Lower-priority labels
+    /// may be omitted at overview scale; every town stays selectable/listed.
+    static func labels(_ candidates:[LabelCandidate],size:CGSize) -> [PlacedLabel] {
+        let bounds = CGRect(x:3,y:3,width:max(0,size.width-6),height:max(0,size.height-6))
+        var occupied = candidates.map { CGRect(x:$0.point.x-8,y:$0.point.y-8,width:16,height:16) }
+        occupied.append(CGRect(x:max(0,size.width-135),y:0,width:135,height:44))
+        var result:[PlacedLabel] = []
+        for candidate in candidates.sorted(by:{
+            $0.priority == $1.priority ? $0.id < $1.id : $0.priority > $1.priority
+        }) {
+            let width = min(max(38,CGFloat(candidate.name.count)*6.4+8),max(38,size.width-8))
+            let height:CGFloat = 17
+            let offsets:[CGPoint] = [
+                CGPoint(x:0,y:-20),CGPoint(x:0,y:20),
+                CGPoint(x:width/2+13,y:0),CGPoint(x:-width/2-13,y:0),
+                CGPoint(x:width/2+8,y:-19),CGPoint(x:-width/2-8,y:19)
+            ]
+            for offset in offsets {
+                let center = CGPoint(x:candidate.point.x+offset.x,y:candidate.point.y+offset.y)
+                let rect = CGRect(x:center.x-width/2,y:center.y-height/2,width:width,height:height)
+                guard bounds.contains(rect), !occupied.contains(where:{ $0.intersects(rect) }) else { continue }
+                occupied.append(rect)
+                result.append(.init(id:candidate.id,name:candidate.name,center:center,priority:candidate.priority))
+                break
+            }
+        }
+        return result
+    }
+}
+
 enum NativeExpeditionInk {
     static let completed = Color(red:0.13,green:0.36,blue:0.66)
     static let next = Color(red:0.965,green:0.733,blue:0.196)
@@ -512,7 +566,7 @@ struct NativeMazowieckieExpeditionView: View {
                         }
                     }.frame(maxWidth:.infinity,alignment:.leading)
                 }
-                if !compact {
+                if !compact || overview {
                     DisclosureGroup("Itinerary") {
                         ForEach(routeLegs) { leg in
                             DisclosureGroup {
@@ -700,23 +754,21 @@ struct NativeMazowieckieExpeditionView: View {
                         context.stroke(Path(ellipseIn:CGRect(x:p.x-4,y:p.y-4,width:8,height:8)),
                             with:.color(NativeExpeditionInk.completed),lineWidth:1.5)
                     }
-                    // Actual built-up polygons are coloured only for covered
-                    // or next main stops. Unassigned and future areas stay
-                    // charcoal. A small dot is reserved for missing geometry.
+                    // Highlight every learning settlement, including future
+                    // towns. Real footprints retain geographic scale; compact
+                    // symbols keep small or fragmented towns discoverable.
                     for stop in stops {
                         let name = stop.destination.name
-                        let highlighted = stop.complete || stop.id == next?.id
-                        if let atlas, atlas.footprints[name] != nil {
-                            if highlighted {
-                                atlas.drawFootprint(name,color:ink(stop),context:geography,
-                                    origin:viewport.origin,scale:viewport.scale)
-                            }
-                        } else {
-                            let p = viewport.point(stop.destination.point)
-                            let radius:CGFloat = highlighted ? 3 : stop.destination.milestone ? 2.5 : 1.6
-                            let mark = Path(ellipseIn:CGRect(x:p.x-radius,y:p.y-radius,width:radius*2,height:radius*2))
-                            context.fill(mark,with:.color(ink(stop)))
+                        if let atlas {
+                            atlas.drawFootprint(name,color:ink(stop),context:geography,
+                                origin:viewport.origin,scale:viewport.scale)
                         }
+                        let p = viewport.point(stop.destination.point)
+                        let radius = NativeExpeditionMapPresentation.markerRadius(name:name,
+                            milestone:stop.destination.milestone,footprintArea:atlas?.footprintAreas[name])
+                        let mark = Path(ellipseIn:CGRect(x:p.x-radius,y:p.y-radius,width:radius*2,height:radius*2))
+                        context.fill(mark,with:.color(ink(stop)))
+                        context.stroke(mark,with:.color(.white),lineWidth:1)
                     }
                 }
                 .contentShape(Rectangle())
@@ -728,11 +780,11 @@ struct NativeMazowieckieExpeditionView: View {
                         pan = CGSize(width:clamped.width-base.pan.width,height:clamped.height-base.pan.height)
                     },including:overview ? .none : .all)
                 .accessibilityHidden(true)
-                ForEach(stops.filter { stop in
+                let visible = stops.filter { stop in
                     let p = viewport.point(stop.destination.point)
-                    return p.x >= 12 && p.y >= 12 && p.x <= size.width-12 && p.y <= size.height-12
-                        && (!overview || stop.destination.milestone || stop.id == next?.id || stop.id == last?.id)
-                }) { stop in
+                    return p.x >= 8 && p.y >= 8 && p.x <= size.width-8 && p.y <= size.height-8
+                }
+                ForEach(visible) { stop in
                     let p = viewport.point(stop.destination.point)
                     let prominent = stop.id == next?.id || stop.id == last?.id || stop.id == selectedID
                     Button { selectedID = stop.id; branchID = nil } label: {
@@ -744,18 +796,21 @@ struct NativeMazowieckieExpeditionView: View {
                     .zIndex(stop.id == next?.id ? 3 : prominent ? 2 : 1)
                     .accessibilityLabel(stop.destination.name + ", " + stop.node.title)
                     .accessibilityValue(stop.complete ? "Visited" : stop.id == next?.id ? "Next" : "Ahead")
-                    if prominent {
-                        // Stagger the previous and next labels. No white
-                        // pills, oversized map pins or cartoon badges.
-                        Text(stop.destination.name)
-                            .font(.caption2.weight(stop.id == next?.id ? .semibold : .regular))
-                            .foregroundStyle(Color(white:0.15))
-                            .shadow(color:.white,radius:1)
-                            .fixedSize()
-                            .position(x:min(size.width-52,max(52,p.x)),
-                                y:min(size.height-14,max(14,p.y+(stop.id == last?.id ? 16 : -16))))
-                            .allowsHitTesting(false).accessibilityHidden(true).zIndex(4)
-                    }
+                }
+                let labelCandidates = visible.map { stop in
+                    NativeExpeditionMapPresentation.LabelCandidate(id:stop.id,name:stop.destination.name,
+                        point:viewport.point(stop.destination.point),
+                        priority:stop.id == next?.id ? 5 : stop.id == selectedID ? 4 :
+                            stop.id == last?.id ? 3 : stop.destination.milestone ? 2 : 1)
+                }
+                ForEach(NativeExpeditionMapPresentation.labels(labelCandidates,size:size)) { label in
+                    Text(label.name)
+                        .font(.caption2.weight(label.priority >= 2 ? .semibold : .regular))
+                        .foregroundStyle(Color(white:0.15))
+                        .padding(.horizontal,2)
+                        .background(Color(red:0.97,green:0.97,blue:0.96).opacity(0.9))
+                        .fixedSize().position(label.center)
+                        .allowsHitTesting(false).accessibilityHidden(true).zIndex(4)
                 }
                 ForEach(available.filter { branch in
                     let p = viewport.point(branch.point)
