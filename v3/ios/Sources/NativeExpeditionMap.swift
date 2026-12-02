@@ -212,19 +212,56 @@ struct NativeExpeditionViewport {
 
 /// Screen-space symbols are deliberately schematic, sized by learning
 /// significance and genuine mapped footprint area, not population estimates.
-enum NativeExpeditionMapPresentation {
-    static func markerRadius(name:String,milestone:Bool,footprintArea:CGFloat?) -> CGFloat {
-        if name == "Warszawa" { return 7 }
-        let base:CGFloat = milestone ? 4.8 : 3.2
-        let area = max(0,footprintArea ?? 0)
-        return min(milestone ? 6.3 : 4.6,max(base,CGFloat(sqrt(Double(area)))*0.20))
+/// One travel-state vocabulary for routes, real settlement footprints,
+/// symbols and labels. Optional travel can be open but is not recorded
+/// as completed in the current data model.
+enum NativeExpeditionTravelState: Int, CaseIterable {
+    case locked, covered, active
+
+    static func main(covered:Bool,isNext:Bool) -> Self {
+        covered ? .covered : isNext ? .active : .locked
     }
+    static func sideTrip(unlocked:Bool) -> Self {
+        unlocked ? .active : .locked
+    }
+    var ink:Color {
+        switch self {
+        case .covered: return NativeExpeditionInk.completed
+        case .active: return NativeExpeditionInk.next
+        case .locked: return NativeExpeditionInk.ahead
+        }
+    }
+    func routeWidth(overview:Bool,optional:Bool=false) -> CGFloat {
+        let width:CGFloat
+        switch self {
+        case .locked: width = overview ? 1.8 : 3.2
+        case .covered: width = overview ? 2.5 : 4.0
+        case .active: width = overview ? 2.8 : 4.5
+        }
+        return optional ? width*0.8 : width
+    }
+    func routeDash(overview:Bool,schematic:Bool=false) -> [CGFloat] {
+        if self == .covered && !schematic { return [] }
+        return overview ? [4,3] : [7,5]
+    }
+}
+
+enum NativeExpeditionMapPresentation {
+    static func markerRadius(name:String,milestone:Bool,footprintArea:CGFloat?,overview:Bool=false) -> CGFloat {
+        if name == "Warszawa" { return overview ? 7.5 : 13 }
+        let base:CGFloat = milestone ? 8.5 : 6
+        let area = max(0,footprintArea ?? 0)
+        let radius = min(milestone ? 11.5 : 8,max(base,CGFloat(sqrt(Double(area)))*0.48))
+        return overview ? radius*0.60 : radius
+    }
+    static func sideTripRadius(overview:Bool) -> CGFloat { overview ? 3.5 : 5.5 }
 
     struct LabelCandidate {
         let id:String
         let name:String
         let point:CGPoint
         let priority:Int
+        var radius:CGFloat = 8
     }
     struct PlacedLabel: Identifiable {
         let id:String
@@ -238,7 +275,10 @@ enum NativeExpeditionMapPresentation {
     /// may be omitted at overview scale; every town stays selectable/listed.
     static func labels(_ candidates:[LabelCandidate],size:CGSize) -> [PlacedLabel] {
         let bounds = CGRect(x:3,y:3,width:max(0,size.width-6),height:max(0,size.height-6))
-        var occupied = candidates.map { CGRect(x:$0.point.x-8,y:$0.point.y-8,width:16,height:16) }
+        var occupied = candidates.map {
+            let r = $0.radius+2
+            return CGRect(x:$0.point.x-r,y:$0.point.y-r,width:2*r,height:2*r)
+        }
         occupied.append(CGRect(x:max(0,size.width-135),y:0,width:135,height:44))
         var result:[PlacedLabel] = []
         for candidate in candidates.sorted(by:{
@@ -246,10 +286,13 @@ enum NativeExpeditionMapPresentation {
         }) {
             let width = min(max(38,CGFloat(candidate.name.count)*6.4+8),max(38,size.width-8))
             let height:CGFloat = 17
+            let r = candidate.radius
+            let vertical = r+height/2+6
+            let horizontal = r+width/2+6
             let offsets:[CGPoint] = [
-                CGPoint(x:0,y:-20),CGPoint(x:0,y:20),
-                CGPoint(x:width/2+13,y:0),CGPoint(x:-width/2-13,y:0),
-                CGPoint(x:width/2+8,y:-19),CGPoint(x:-width/2-8,y:19)
+                CGPoint(x:0,y:-vertical),CGPoint(x:0,y:vertical),
+                CGPoint(x:horizontal,y:0),CGPoint(x:-horizontal,y:0),
+                CGPoint(x:horizontal,y:-vertical),CGPoint(x:-horizontal,y:vertical)
             ]
             for offset in offsets {
                 let center = CGPoint(x:candidate.point.x+offset.x,y:candidate.point.y+offset.y)
@@ -448,8 +491,8 @@ struct NativeMazowieckieExpeditionView: View {
                     .frame(height:compact ? 360 : 440)
                 HStack(spacing:16) {
                     Label("Visited",systemImage:"circle.fill").foregroundStyle(NativeExpeditionInk.completed)
-                    Label("Next",systemImage:"circle.fill").foregroundStyle(Color(red:0.60,green:0.40,blue:0.01))
-                    Label("Untravelled",systemImage:"line.3.horizontal.decrease").foregroundStyle(.secondary)
+                    Label("Open",systemImage:"circle.fill").foregroundStyle(Color(red:0.60,green:0.40,blue:0.01))
+                    Label("Locked",systemImage:"circle").foregroundStyle(.secondary)
                 }.font(.caption)
                 if let last, next != nil {
                     Label("Reached \(last.destination.name)",systemImage:"checkmark.circle.fill")
@@ -734,48 +777,58 @@ struct NativeMazowieckieExpeditionView: View {
                         atlas.draw(context:geography,origin:viewport.origin,scale:viewport.scale)
                     }
                     context.stroke(outline,with:.color(Color(white:0.21)),lineWidth:1.6)
-                    // Road-derived legs can share a corridor. Draw future
-                    // links first, then covered links, and the active link
-                    // last so later grey ink cannot obscure learner progress.
-                    for phase in 0...2 {
+                    // Draw locked roads first, then covered roads, then all
+                    // currently open roads. The passive atlas is untouched.
+                    // Clip the game ink to the genuine regional boundary.
+                    for state in NativeExpeditionTravelState.allCases {
                         for index in stops.indices.dropFirst() {
                             let stop = stops[index]
-                            let state = stop.id == next?.id ? 2 : stop.complete ? 1 : 0
-                            guard state == phase else { continue }
+                            let travel = NativeExpeditionTravelState.main(covered:stop.complete,isNext:stop.id == next?.id)
+                            guard travel == state else { continue }
                             let corridor = map.corridors.main[index-1]
-                            let leg = corridorPath(corridor,viewport:viewport)
-                            context.stroke(leg,with:.color(ink(stop)),style:StrokeStyle(
-                                lineWidth:state > 0 ? 2.2 : 1.2,
-                                lineCap:.round,lineJoin:.round,
-                                dash:corridor.kind == "schematic" || state != 1 ? [5,4] : []))
+                            geography.stroke(corridorPath(corridor,viewport:viewport),with:.color(travel.ink),
+                                style:StrokeStyle(lineWidth:travel.routeWidth(overview:overview),
+                                    lineCap:.round,lineJoin:.round,
+                                    dash:travel.routeDash(overview:overview,schematic:corridor.kind == "schematic")))
+                        }
+                        for (index,branch) in map.branches.enumerated() {
+                            let travel = NativeExpeditionTravelState.sideTrip(unlocked:available.contains { $0.id == branch.id })
+                            guard travel == state else { continue }
+                            let corridor = map.corridors.branches[index]
+                            geography.stroke(corridorPath(corridor,viewport:viewport),with:.color(travel.ink),
+                                style:StrokeStyle(lineWidth:travel.routeWidth(overview:overview,optional:true),
+                                    lineCap:.round,lineJoin:.round,
+                                    dash:travel.routeDash(overview:overview,schematic:corridor.kind == "schematic")))
                         }
                     }
-                    for (index,branch) in map.branches.enumerated() {
-                        let unlocked = stops.contains(where:{ $0.id == branch.anchorNodeID && $0.complete })
-                        let side = corridorPath(map.corridors.branches[index],viewport:viewport)
-                        context.stroke(side,with:.color(NativeExpeditionInk.ahead.opacity(unlocked ? 0.9 : 0.45)),
-                            style:StrokeStyle(lineWidth:1,lineCap:.round,dash:[2,4]))
-                        let p = viewport.point(branch.point)
-                        let symbol = Path(roundedRect:CGRect(x:p.x-3.5,y:p.y-3.5,width:7,height:7),cornerRadius:1.5)
-                        context.fill(symbol,with:.color(.white))
-                        context.stroke(symbol,with:.color(unlocked ? NativeExpeditionInk.completed : NativeExpeditionInk.ahead),
-                            lineWidth:1.4)
-                    }
-                    // Highlight every learning settlement, including future
-                    // towns. Real footprints retain geographic scale; compact
-                    // symbols keep small or fragmented towns discoverable.
-                    for stop in stops {
-                        let name = stop.destination.name
-                        if let atlas {
-                            atlas.drawFootprint(name,color:ink(stop),context:geography,
+                    // Every authored settlement receives coloured actual
+                    // land-use polygons plus a compact size-weighted symbol.
+                    // Active symbols are painted last where nearby towns overlap.
+                    for state in NativeExpeditionTravelState.allCases {
+                        for stop in stops {
+                            let travel = NativeExpeditionTravelState.main(covered:stop.complete,isNext:stop.id == next?.id)
+                            guard travel == state else { continue }
+                            let name = stop.destination.name
+                            atlas?.drawFootprint(name,color:travel.ink,context:geography,
                                 origin:viewport.origin,scale:viewport.scale)
+                            let p = viewport.point(stop.destination.point)
+                            let r = NativeExpeditionMapPresentation.markerRadius(name:name,
+                                milestone:stop.destination.milestone,footprintArea:atlas?.footprintAreas[name],overview:overview)
+                            let mark = Path(ellipseIn:CGRect(x:p.x-r,y:p.y-r,width:r*2,height:r*2))
+                            context.fill(mark,with:.color(travel.ink))
+                            context.stroke(mark,with:.color(.white),lineWidth:1)
                         }
-                        let p = viewport.point(stop.destination.point)
-                        let radius = NativeExpeditionMapPresentation.markerRadius(name:name,
-                            milestone:stop.destination.milestone,footprintArea:atlas?.footprintAreas[name])
-                        let mark = Path(ellipseIn:CGRect(x:p.x-radius,y:p.y-radius,width:radius*2,height:radius*2))
-                        context.fill(mark,with:.color(ink(stop)))
-                        context.stroke(mark,with:.color(.white),lineWidth:1)
+                        for branch in map.branches {
+                            let travel = NativeExpeditionTravelState.sideTrip(unlocked:available.contains { $0.id == branch.id })
+                            guard travel == state else { continue }
+                            atlas?.drawFootprint(branch.name,color:travel.ink,context:geography,
+                                origin:viewport.origin,scale:viewport.scale)
+                            let p = viewport.point(branch.point)
+                            let r = NativeExpeditionMapPresentation.sideTripRadius(overview:overview)
+                            let mark = Path(roundedRect:CGRect(x:p.x-r,y:p.y-r,width:2*r,height:2*r),cornerRadius:1.5)
+                            context.fill(mark,with:.color(travel.ink))
+                            context.stroke(mark,with:.color(.white),lineWidth:1)
+                        }
                     }
                 }
                 .contentShape(Rectangle())
@@ -812,11 +865,15 @@ struct NativeMazowieckieExpeditionView: View {
                     NativeExpeditionMapPresentation.LabelCandidate(id:stop.id,name:stop.destination.name,
                         point:viewport.point(stop.destination.point),
                         priority:stop.id == next?.id ? 5 : stop.id == selectedID ? 4 :
-                            stop.id == last?.id ? 3 : stop.destination.milestone ? 2 : 1)
+                            stop.id == last?.id ? 3 : stop.destination.milestone ? 2 : 1,
+                        radius:NativeExpeditionMapPresentation.markerRadius(name:stop.destination.name,
+                            milestone:stop.destination.milestone,footprintArea:atlas?.footprintAreas[stop.destination.name],overview:overview))
                 }
                 let sideLabels = visibleBranches.map { branch in
                     NativeExpeditionMapPresentation.LabelCandidate(id:branch.id,name:branch.name,
-                        point:viewport.point(branch.point),priority:branchID == branch.id ? 4 : 0)
+                        point:viewport.point(branch.point),priority:branchID == branch.id ? 4 :
+                            available.contains { $0.id == branch.id } ? 1 : 0,
+                        radius:NativeExpeditionMapPresentation.sideTripRadius(overview:overview))
                 }
                 ForEach(NativeExpeditionMapPresentation.labels(mainLabels+sideLabels,size:size)) { label in
                     Text(label.name)
